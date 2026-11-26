@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Attendance - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Time & Attendance Log</h1>
+                    <p>Record daily clock-in / clock-out events and review personal monthly attendance records.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Clock Action Card -->
+                <div class="card" style="background: linear-gradient(135deg, #1e293b, #0f172a); color: white;">
+                    <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px;">
+                        <div>
+                            <div style="font-size: 13px; font-weight: 700; color: #818cf8; text-transform: uppercase;">Daily Punch Clock</div>
+                            <div style="font-size: 28px; font-weight: 800; margin-top: 4px;" id="currentTimeDisplay">--:--:--</div>
+                            <div style="font-size: 14px; color: #94a3b8;" id="currentDateDisplay">Loading...</div>
+                        </div>
+
+                        <div style="display: flex; gap: 12px;">
+                            <button id="btnPunchIn" class="btn btn-primary" style="padding: 12px 24px; font-size: 15px;" onclick="doPunchIn()">
+                                ⏱️ Check In
+                            </button>
+                            <button id="btnPunchOut" class="btn btn-secondary" style="padding: 12px 24px; font-size: 15px;" onclick="doPunchOut()">
+                                🚪 Check Out
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Monthly Statistics -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Present Days</h3>
+                            <div class="metric-value" id="statPresent">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">✅</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Half-Day Logs</h3>
+                            <div class="metric-value" id="statHalfDay">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">⏳</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Days on Leave</h3>
+                            <div class="metric-value" id="statLeave">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">🌴</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Absences</h3>
+                            <div class="metric-value" id="statAbsent">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-rose">❌</div>
+                    </div>
+                </div>
+
+                <!-- History Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Personal Monthly Timecard History</h2>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="empAttendanceTable">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Check In</th>
+                                    <th>Check Out</th>
+                                    <th>Working Hours</th>
+                                    <th>Status</th>
+                                    <th>Correction / Note</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">Loading timecard history...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireEmployee();
+            Auth.renderLayout('attendance');
+
+            startClock();
+            loadMyAttendance();
+        });
+
+        function startClock() {
+            function update() {
+                const now = new Date();
+                document.getElementById('currentTimeDisplay').textContent = now.toLocaleTimeString('en-US');
+                document.getElementById('currentDateDisplay').textContent = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            }
+            update();
+            setInterval(update, 1000);
+        }
+
+        async function loadMyAttendance() {
+            const res = await API.get('/attendance/me');
+            const tbody = document.querySelector('#empAttendanceTable tbody');
+
+            if (res.success && res.data) {
+                const { history, summary } = res.data;
+
+                if (summary) {
+                    document.getElementById('statPresent').textContent = summary.present || 0;
+                    document.getElementById('statHalfDay').textContent = summary.half_day || 0;
+                    document.getElementById('statLeave').textContent = summary.leave || 0;
+                    document.getElementById('statAbsent').textContent = summary.absent || 0;
+                }
+
+                const today = new Date().toISOString().split('T')[0];
+                const todayLog = history.find(h => h.date === today);
+
+                const btnIn = document.getElementById('btnPunchIn');
+                const btnOut = document.getElementById('btnPunchOut');
+
+                if (todayLog) {
+                    if (todayLog.check_out) {
+                        btnIn.disabled = true;
+                        btnOut.disabled = true;
+                    } else if (todayLog.check_in) {
+                        btnIn.disabled = true;
+                        btnOut.disabled = false;
+                    }
+                } else {
+                    btnIn.disabled = false;
+                    btnOut.disabled = true;
+                }
+
+                if (history.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No attendance recorded for this month yet.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = history.map(h => {
+                    let hours = '-';
+                    if (h.check_in && h.check_out) {
+                        const inT = new Date(h.check_in);
+                        const outT = new Date(h.check_out);
+                        const diffMs = outT - inT;
+                        const diffHrs = (diffMs / (1000 * 60 * 60)).toFixed(1);
+                        hours = `${diffHrs} hrs`;
+                    }
+
+                    return `
+                        <tr>
+                            <td><strong>${formatDate(h.date)}</strong></td>
+                            <td>${h.check_in ? h.check_in.split(' ')[1] || h.check_in : '-'}</td>
+                            <td>${h.check_out ? h.check_out.split(' ')[1] || h.check_out : '-'}</td>
+                            <td>${hours}</td>
+                            <td><span class="badge badge-${h.status}">${h.status}</span></td>
+                            <td style="font-size: 12px; color: #64748b;">${h.note || (h.corrected_by ? 'Admin adjustment' : '-')}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        async function doPunchIn() {
+            const res = await API.post('/attendance/check-in', {});
+            if (res.success) {
+                showToast('Checked in successfully!', 'success');
+                loadMyAttendance();
+            } else {
+                showToast(res.message || 'Check-in failed', 'error');
+            }
+        }
+
+        async function doPunchOut() {
+            const res = await API.post('/attendance/check-out', {});
+            if (res.success) {
+                showToast('Checked out successfully!', 'success');
+                loadMyAttendance();
+            } else {
+                showToast(res.message || 'Check-out failed', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

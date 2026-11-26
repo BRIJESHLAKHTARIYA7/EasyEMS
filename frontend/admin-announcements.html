@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Announcements - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Company Announcements</h1>
+                    <p>Broadcast organizational notices, pins, and updates to the workforce.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openCreateModal()">+ Create Announcement</button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card">
+                    <div class="table-responsive">
+                        <table class="data-table" id="announcementsTable">
+                            <thead>
+                                <tr>
+                                    <th>Title</th>
+                                    <th>Body Preview</th>
+                                    <th>Pinned</th>
+                                    <th>Author</th>
+                                    <th>Published On</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">Loading announcements...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Announcement Modal -->
+    <div class="modal-overlay" id="annModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modalTitle">Create Announcement</h3>
+                <button class="modal-close-btn" onclick="closeModal('annModal')">&times;</button>
+            </div>
+            <form onsubmit="handleSaveAnn(event)">
+                <input type="hidden" id="annId">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Announcement Title *</label>
+                        <input type="text" id="annTitle" class="form-control" placeholder="e.g. Annual Company Offsite 2026" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Body Content *</label>
+                        <textarea id="annBody" class="form-control" style="min-height: 120px;" placeholder="Full announcement message..." required></textarea>
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="annPinned" style="width: 18px; height: 18px;">
+                        <label for="annPinned" style="font-size: 14px; font-weight: 600; cursor: pointer;">Pin to top of bulletin board</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('annModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveAnnBtn">Publish Notice</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('announcements');
+            loadAnnouncements();
+
+            // Real-time automatic updates
+            window.addEventListener('easyems:announcement', () => {
+                loadAnnouncements();
+            });
+        });
+
+        async function loadAnnouncements() {
+            const res = await API.get('/announcements');
+            const tbody = document.querySelector('#announcementsTable tbody');
+            const list = extractArray(res, 'announcements');
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No announcements posted yet.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map(a => `
+                <tr>
+                    <td><strong>${a.pinned ? '📌 ' : ''}${a.title}</strong></td>
+                    <td style="max-width: 320px; font-size: 13px; color: #475569;">${(a.body || '').substring(0, 100)}${(a.body || '').length > 100 ? '...' : ''}</td>
+                    <td>${a.pinned ? '<span class="badge badge-active">Pinned</span>' : '<span style="color:#94a3b8;">No</span>'}</td>
+                    <td>${a.author_name || 'Admin'}</td>
+                    <td>${formatDate(a.created_at)}</td>
+                    <td>
+                        <div style="display:flex; gap:6px;">
+                            <button class="btn btn-sm btn-secondary" onclick="openEditModal(${a.id}, '${(a.title || '').replace(/'/g, "\\'")}', '${(a.body || '').replace(/'/g, "\\'").replace(/\n/g, "\\n")}', ${a.pinned})">Edit</button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteAnn(${a.id})">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openCreateModal() {
+            document.getElementById('modalTitle').textContent = 'Create Announcement';
+            document.getElementById('annId').value = '';
+            document.getElementById('annTitle').value = '';
+            document.getElementById('annBody').value = '';
+            document.getElementById('annPinned').checked = false;
+            openModal('annModal');
+        }
+
+        function openEditModal(id, title, body, pinned) {
+            document.getElementById('modalTitle').textContent = 'Edit Announcement';
+            document.getElementById('annId').value = id;
+            document.getElementById('annTitle').value = title;
+            document.getElementById('annBody').value = body;
+            document.getElementById('annPinned').checked = !!pinned;
+            openModal('annModal');
+        }
+
+        async function handleSaveAnn(e) {
+            e.preventDefault();
+            const id = document.getElementById('annId').value;
+            const payload = {
+                title: document.getElementById('annTitle').value.trim(),
+                body: document.getElementById('annBody').value.trim(),
+                pinned: document.getElementById('annPinned').checked,
+            };
+
+            let res;
+            if (id) {
+                res = await API.patch(`/announcements/${id}`, payload);
+            } else {
+                res = await API.post('/announcements', payload);
+            }
+
+            if (!res.success) {
+                showToast(res.message || 'Operation failed', 'error');
+                return;
+            }
+
+            closeModal('annModal');
+            showToast(id ? 'Announcement updated!' : 'Announcement published & broadcasted!', 'success');
+            loadAnnouncements();
+        }
+
+        async function deleteAnn(id) {
+            if (!confirm('Are you sure you want to delete this announcement?')) return;
+            const res = await API.delete(`/announcements/${id}`);
+            if (res.success) {
+                showToast('Announcement deleted.', 'success');
+                loadAnnouncements();
+            } else {
+                showToast(res.message || 'Delete failed', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

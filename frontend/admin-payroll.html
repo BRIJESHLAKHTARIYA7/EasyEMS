@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll Management - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Monthly Payroll & Salary Operations</h1>
+                    <p>Configure employee salary structures, execute payroll runs, and publish official Indian Rupee (₹) compensation statements.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-secondary btn-sm" id="btnPublishAllDrafts" onclick="handlePublishAllDrafts()" style="display:none;">
+                        🚀 Publish All (<span id="btnDraftCount">0</span>)
+                    </button>
+                    <button class="btn btn-primary btn-sm" onclick="openRunPayrollModal()">
+                        ⚡ Run Monthly Payroll
+                    </button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- KPI Metric Strip (4 Cards) in INR -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Total Net Payout</h3>
+                            <div class="metric-value num-font" id="totalPayrollSum">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Net company disbursement (INR)</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">💰</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Base Salaries</h3>
+                            <div class="metric-value num-font" id="totalBasicSum">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Total gross basic pay (INR)</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">🏛️</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Allowances & Deductions</h3>
+                            <div class="metric-value num-font" style="font-size: 18px; margin-top: 4px;" id="totalAdjustments">+₹0.00 / -₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Compensation adjustments</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">⚖️</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Payroll Status</h3>
+                            <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap;">
+                                <span class="badge badge-published" id="publishedBadgeCount">0 Published</span>
+                                <span class="badge badge-draft" id="draftBadgeCount">0 Draft / Pending</span>
+                            </div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 6px;">Active monthly statement status</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-sky">📊</div>
+                    </div>
+                </div>
+
+                <!-- Main Payroll Card -->
+                <div class="card">
+                    <!-- Advanced Filter Toolbar -->
+                    <div class="card-header" style="flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center;">
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <!-- Period Stepper -->
+                            <div style="display: flex; align-items: center; background: #f1f5f9; border-radius: var(--radius); padding: 2px 4px;">
+                                <button type="button" class="btn btn-sm btn-secondary" style="border:none; background:transparent; padding:4px 8px;" onclick="stepMonth(-1)" title="Previous Month">◀</button>
+                                <select id="monthFilter" class="form-control" style="width: 130px; border:none; background:transparent; font-weight:600; cursor:pointer;" onchange="loadPayroll()">
+                                    <option value="1">January</option>
+                                    <option value="2">February</option>
+                                    <option value="3">March</option>
+                                    <option value="4">April</option>
+                                    <option value="5">May</option>
+                                    <option value="6">June</option>
+                                    <option value="7">July</option>
+                                    <option value="8">August</option>
+                                    <option value="9">September</option>
+                                    <option value="10">October</option>
+                                    <option value="11">November</option>
+                                    <option value="12">December</option>
+                                </select>
+                                <input type="number" id="yearFilter" class="form-control" style="width: 80px; border:none; background:transparent; font-weight:600;" value="2026" onchange="loadPayroll()">
+                                <button type="button" class="btn btn-sm btn-secondary" style="border:none; background:transparent; padding:4px 8px;" onclick="stepMonth(1)" title="Next Month">▶</button>
+                            </div>
+
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="setCurrentMonth()">Current Month</button>
+
+                            <!-- Department Filter -->
+                            <select id="deptFilter" class="form-control" style="max-width: 170px;" onchange="loadPayroll()">
+                                <option value="">All Departments</option>
+                            </select>
+
+                            <!-- Status Filter -->
+                            <select id="statusFilter" class="form-control" style="max-width: 140px;" onchange="loadPayroll()">
+                                <option value="">All Statuses</option>
+                                <option value="published">Published</option>
+                                <option value="draft">Draft</option>
+                                <option value="pending">Pending</option>
+                                <option value="unconfigured">Salary Not Configured</option>
+                            </select>
+                        </div>
+
+                        <!-- Search & Refresh -->
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <input type="text" id="searchFilter" class="form-control" placeholder="🔍 Search employee..." style="width: 180px;" oninput="filterPayrollTable()">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="loadPayroll()" title="Reload Data">🔄</button>
+                        </div>
+                    </div>
+
+                    <!-- Data Table -->
+                    <div class="table-responsive">
+                        <table class="data-table" id="payrollTable">
+                            <thead>
+                                <tr>
+                                    <th style="min-width: 220px;">Employee</th>
+                                    <th>Department</th>
+                                    <th class="text-right">Basic Salary</th>
+                                    <th class="text-right">Allowances</th>
+                                    <th class="text-right">Deductions</th>
+                                    <th class="text-right">Net Salary</th>
+                                    <th class="text-center">Status</th>
+                                    <th style="min-width: 210px; text-align: center;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 28px;">Loading payroll records...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Run Payroll Batch Modal -->
+    <div class="modal-overlay" id="runPayrollModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⚡ Run Monthly Payroll Batch</h3>
+                <button class="modal-close-btn" onclick="closeModal('runPayrollModal')">&times;</button>
+            </div>
+            <form onsubmit="handleRunPayroll(event)">
+                <div class="modal-body">
+                    <div style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: var(--radius); padding: 14px 16px; margin-bottom: 18px; font-size: 13px; color: #3730a3; line-height: 1.5;">
+                        <strong>Automatic Compensation Computation (INR ₹):</strong><br>
+                        This batch execution will calculate base earnings, configured allowances (HRA, Conveyance, Medical), and deductions for all active staff members according to their assigned salary structures.
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Month *</label>
+                            <select id="runMonth" class="form-control" required>
+                                <option value="1">1 - January</option>
+                                <option value="2">2 - February</option>
+                                <option value="3">3 - March</option>
+                                <option value="4">4 - April</option>
+                                <option value="5">5 - May</option>
+                                <option value="6">6 - June</option>
+                                <option value="7">7 - July</option>
+                                <option value="8">8 - August</option>
+                                <option value="9">9 - September</option>
+                                <option value="10">10 - October</option>
+                                <option value="11">11 - November</option>
+                                <option value="12">12 - December</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Year *</label>
+                            <input type="number" id="runYear" class="form-control" value="2026" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('runPayrollModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="runBatchBtn">Execute Payroll Run</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Configure / Edit Salary Modal -->
+    <div class="modal-overlay" id="salaryConfigModal">
+        <div class="modal-card" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3>⚙️ Configure Employee Salary Structure</h3>
+                <button class="modal-close-btn" onclick="closeModal('salaryConfigModal')">&times;</button>
+            </div>
+            <form onsubmit="handleSaveSalaryStructure(event)">
+                <input type="hidden" id="salaryEmpId">
+                <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+                    <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px;">
+                        <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Employee</div>
+                        <div id="salaryEmpName" style="font-size: 15px; font-weight: 700; color: var(--text-main); margin-top: 2px;">-</div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Basic Monthly Salary (₹) *</label>
+                            <input type="number" id="salaryBasic" class="form-control" placeholder="e.g. 50000" min="0" step="1" required oninput="calculateSalaryModalTotals()">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Effective From Date *</label>
+                            <input type="date" id="salaryEffectiveFrom" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <!-- Allowances Sub-form -->
+                    <div style="margin-top: 14px; margin-bottom: 14px;">
+                        <div style="font-size: 13px; font-weight: 700; color: #059669; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                            <span>📈 Monthly Allowances (INR ₹)</span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">HRA (House Rent)</label>
+                                <input type="number" id="allowanceHra" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Travel / Conveyance</label>
+                                <input type="number" id="allowanceTravel" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Medical Allowance</label>
+                                <input type="number" id="allowanceMedical" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Special / Other</label>
+                                <input type="number" id="allowanceSpecial" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Deductions Sub-form -->
+                    <div style="margin-top: 14px; margin-bottom: 14px;">
+                        <div style="font-size: 13px; font-weight: 700; color: #dc2626; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                            <span>📉 Monthly Deductions (INR ₹)</span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Provident Fund (PF)</label>
+                                <input type="number" id="deductPf" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Professional Tax</label>
+                                <input type="number" id="deductTax" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Health Insurance</label>
+                                <input type="number" id="deductInsurance" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 8px;">
+                                <label class="form-label" style="font-size: 12px;">Other Deductions</label>
+                                <input type="number" id="deductOther" class="form-control" placeholder="0" min="0" step="1" oninput="calculateSalaryModalTotals()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Summary Preview -->
+                    <div style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: var(--radius); padding: 14px 16px; margin-top: 10px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px;">
+                            <span>Gross Monthly Pay:</span>
+                            <strong id="modalPreviewGross" class="num-font">₹0.00</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; color: #dc2626;">
+                            <span>Total Deductions:</span>
+                            <strong id="modalPreviewDeduct" class="num-font">-₹0.00</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; color: #3730a3; border-top: 1px solid #c7d2fe; padding-top: 6px; margin-top: 6px;">
+                            <span>Estimated Net Salary:</span>
+                            <span id="modalPreviewNet" class="num-font">₹0.00</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('salaryConfigModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveSalaryBtn">Save Salary Structure</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Payslip Breakdown Modal -->
+    <div class="modal-overlay" id="breakdownModal">
+        <div class="modal-card" style="max-width: 540px;">
+            <div class="modal-header">
+                <h3>📄 Compensation Statement Preview</h3>
+                <button class="modal-close-btn" onclick="closeModal('breakdownModal')">&times;</button>
+            </div>
+            <div class="modal-body" id="breakdownBody">
+                <!-- Dynamically populated -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('breakdownModal')">Close</button>
+                <div id="breakdownActions" style="display: flex; gap: 8px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let rawPayrollData = [];
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('payroll');
+
+            const now = new Date();
+            const currentMonth = now.getMonth() + 1;
+            const currentYear = now.getFullYear();
+
+            document.getElementById('monthFilter').value = currentMonth;
+            document.getElementById('yearFilter').value = currentYear;
+            document.getElementById('runMonth').value = currentMonth;
+            document.getElementById('runYear').value = currentYear;
+
+            await loadDepartments();
+            loadPayroll();
+
+            // Real-time automatic updates
+            window.addEventListener('easyems:payroll', () => {
+                loadPayroll();
+            });
+            window.addEventListener('easyems:employee', () => {
+                loadPayroll();
+            });
+            window.addEventListener('easyems:attendance', () => {
+                loadPayroll();
+            });
+        });
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function setCurrentMonth() {
+            const now = new Date();
+            document.getElementById('monthFilter').value = now.getMonth() + 1;
+            document.getElementById('yearFilter').value = now.getFullYear();
+            loadPayroll();
+        }
+
+        function stepMonth(delta) {
+            let m = parseInt(document.getElementById('monthFilter').value, 10);
+            let y = parseInt(document.getElementById('yearFilter').value, 10);
+
+            m += delta;
+            if (m > 12) {
+                m = 1;
+                y += 1;
+            } else if (m < 1) {
+                m = 12;
+                y -= 1;
+            }
+
+            document.getElementById('monthFilter').value = m;
+            document.getElementById('yearFilter').value = y;
+            loadPayroll();
+        }
+
+        async function loadDepartments() {
+            try {
+                const res = await API.get('/departments');
+                const depts = extractArray(res, 'departments');
+                const select = document.getElementById('deptFilter');
+                depts.forEach(d => {
+                    select.add(new Option(d.name, d.id));
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadPayroll() {
+            const month = document.getElementById('monthFilter').value;
+            const year = document.getElementById('yearFilter').value;
+            const status = document.getElementById('statusFilter').value;
+            const department_id = document.getElementById('deptFilter').value;
+
+            const params = {};
+            if (month) params.month = month;
+            if (year) params.year = year;
+            if (status) params.status = status;
+            if (department_id) params.department_id = department_id;
+
+            const tbody = document.querySelector('#payrollTable tbody');
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 28px;">Loading payroll records...</td></tr>';
+
+            const res = await API.get('/payroll', params);
+            rawPayrollData = extractArray(res, 'payroll');
+
+            // Summary stats computation
+            let totalNet = 0;
+            let totalBasic = 0;
+            let totalAllow = 0;
+            let totalDeduct = 0;
+            let drafts = 0;
+            let published = 0;
+
+            rawPayrollData.forEach(p => {
+                totalNet += parseFloat(p.net_pay || 0);
+                totalBasic += parseFloat(p.basic || 0);
+                totalAllow += parseFloat(p.allowances || 0);
+                totalDeduct += parseFloat(p.deductions || 0);
+                if (p.status === 'draft' || p.status === 'pending') drafts++;
+                if (p.status === 'published') published++;
+            });
+
+            document.getElementById('totalPayrollSum').textContent = formatCurrency(totalNet);
+            document.getElementById('totalBasicSum').textContent = formatCurrency(totalBasic);
+            document.getElementById('totalAdjustments').textContent = `+${formatCurrency(totalAllow)} / -${formatCurrency(totalDeduct)}`;
+            document.getElementById('draftBadgeCount').textContent = `${drafts} Draft / Pending`;
+            document.getElementById('publishedBadgeCount').textContent = `${published} Published`;
+
+            // Top action button for batch publishing
+            const batchBtn = document.getElementById('btnPublishAllDrafts');
+            const draftCounter = document.getElementById('btnDraftCount');
+            if (drafts > 0) {
+                batchBtn.style.display = 'inline-flex';
+                draftCounter.textContent = drafts;
+            } else {
+                batchBtn.style.display = 'none';
+            }
+
+            renderPayrollTable(rawPayrollData);
+        }
+
+        function filterPayrollTable() {
+            const q = (document.getElementById('searchFilter').value || '').toLowerCase().trim();
+            if (!q) {
+                renderPayrollTable(rawPayrollData);
+                return;
+            }
+
+            const filtered = rawPayrollData.filter(p => 
+                (p.employee_name || '').toLowerCase().includes(q) ||
+                (p.employee_email || '').toLowerCase().includes(q) ||
+                (p.department_name || '').toLowerCase().includes(q)
+            );
+            renderPayrollTable(filtered);
+        }
+
+        function renderPayrollTable(list) {
+            const tbody = document.querySelector('#payrollTable tbody');
+            const month = document.getElementById('monthFilter').value;
+            const year = document.getElementById('yearFilter').value;
+
+            if (!list || list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 36px;">
+                    No employees or payroll records match the criteria for ${getMonthName(month)} ${year}.<br>
+                    <button class="btn btn-sm btn-primary" style="margin-top: 12px;" onclick="openRunPayrollModal()">⚡ Run Monthly Payroll</button>
+                </td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = list.map(p => {
+                const initials = (p.employee_name || 'U')
+                    .split(' ')
+                    .map(n => n[0])
+                    .join('')
+                    .toUpperCase()
+                    .substring(0, 2);
+
+                const basic = parseFloat(p.basic || 0);
+                const allowances = parseFloat(p.allowances || 0);
+                const deductions = parseFloat(p.deductions || 0);
+                const netPay = parseFloat(p.net_pay || 0);
+                const escapedName = escapeHtml(p.employee_name || 'Employee');
+
+                let statusBadge = '';
+                let actionButtons = '';
+
+                if (p.status === 'published') {
+                    statusBadge = '<span class="badge badge-published">✅ Published</span>';
+                    actionButtons = `
+                        <a href="${API.getBaseUrl()}/payroll/${p.id}/download?token=${API.getToken()}" target="_blank" class="btn btn-sm btn-primary" title="Download Official PDF">📥 Download</a>
+                        <button class="btn btn-sm btn-secondary" onclick="openBreakdownModal(${p.id || 0}, ${p.employee_id})">👁️ Details</button>
+                        <button class="btn btn-sm btn-secondary" onclick="openSalaryModal(${p.employee_id}, '${escapedName}')" title="Configure Salary Structure">⚙️</button>
+                    `;
+                } else if (p.status === 'draft') {
+                    statusBadge = '<span class="badge badge-draft">⏳ Draft</span>';
+                    actionButtons = `
+                        <button class="btn btn-sm btn-success" onclick="publishPayslip(${p.id || 0}, ${p.employee_id})">🚀 Publish</button>
+                        <button class="btn btn-sm btn-secondary" onclick="openBreakdownModal(${p.id || 0}, ${p.employee_id})">👁️ Details</button>
+                        <button class="btn btn-sm btn-secondary" onclick="openSalaryModal(${p.employee_id}, '${escapedName}')" title="Configure Salary Structure">⚙️</button>
+                    `;
+                } else if (p.status === 'pending') {
+                    statusBadge = '<span class="badge badge-pending">⏳ Pending Run</span>';
+                    actionButtons = `
+                        <button class="btn btn-sm btn-primary" onclick="publishPayslip(${p.id || 0}, ${p.employee_id})">🚀 Publish</button>
+                        <button class="btn btn-sm btn-secondary" onclick="openBreakdownModal(${p.id || 0}, ${p.employee_id})">👁️ Details</button>
+                        <button class="btn btn-sm btn-secondary" onclick="openSalaryModal(${p.employee_id}, '${escapedName}')" title="Configure Salary Structure">⚙️</button>
+                    `;
+                } else {
+                    statusBadge = '<span class="badge badge-inactive" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">⚠️ Salary Not Configured</span>';
+                    actionButtons = `
+                        <button class="btn btn-sm btn-primary" onclick="openSalaryModal(${p.employee_id}, '${escapedName}')">⚙️ Configure Salary</button>
+                        <button class="btn btn-sm btn-secondary" onclick="openBreakdownModal(${p.id || 0}, ${p.employee_id})">👁️ Details</button>
+                    `;
+                }
+
+                return `
+                    <tr>
+                        <td>
+                            <div class="emp-cell">
+                                <div class="emp-avatar-sm">${initials}</div>
+                                <div class="emp-details">
+                                    <span class="emp-name">${escapeHtml(p.employee_name)}</span>
+                                    <span class="emp-email">${escapeHtml(p.employee_email)}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td><span class="badge badge-hr">${escapeHtml(p.department_name || 'General')}</span></td>
+                        <td class="text-right num-font" style="font-weight:600;">${basic > 0 ? formatCurrency(basic) : '<span style="color:#94a3b8;">Not Configured</span>'}</td>
+                        <td class="text-right num-font amount-pos">+${formatCurrency(allowances)}</td>
+                        <td class="text-right num-font amount-neg">-${formatCurrency(deductions)}</td>
+                        <td class="text-right num-font amount-net">${formatCurrency(netPay)}</td>
+                        <td class="text-center">
+                            ${statusBadge}
+                        </td>
+                        <td>
+                            <div class="actions-cell" style="justify-content: center; gap: 6px;">
+                                ${actionButtons}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function getMonthName(m) {
+            const names = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            return names[parseInt(m, 10)] || m;
+        }
+
+        function openRunPayrollModal() {
+            document.getElementById('runMonth').value = document.getElementById('monthFilter').value;
+            document.getElementById('runYear').value = document.getElementById('yearFilter').value;
+            openModal('runPayrollModal');
+        }
+
+        async function handleRunPayroll(e) {
+            e.preventDefault();
+            const btn = document.getElementById('runBatchBtn');
+            btn.disabled = true;
+            btn.textContent = 'Processing Calculation...';
+
+            const payload = {
+                month: parseInt(document.getElementById('runMonth').value, 10),
+                year: parseInt(document.getElementById('runYear').value, 10),
+            };
+
+            const res = await API.post('/payroll/run', payload);
+            btn.disabled = false;
+            btn.textContent = 'Execute Payroll Run';
+
+            if (!res.success) {
+                showToast(res.message || 'Payroll run failed', 'error');
+                return;
+            }
+
+            closeModal('runPayrollModal');
+            showToast(res.message || 'Payroll generated successfully!', 'success');
+            
+            document.getElementById('monthFilter').value = payload.month;
+            document.getElementById('yearFilter').value = payload.year;
+            loadPayroll();
+        }
+
+        async function publishPayslip(id, employeeId) {
+            const month = parseInt(document.getElementById('monthFilter').value, 10);
+            const year = parseInt(document.getElementById('yearFilter').value, 10);
+            const payload = { month, year };
+            if (employeeId) payload.employee_id = employeeId;
+
+            const res = await API.patch(`/payroll/${id || 0}/publish`, payload);
+            if (!res.success) {
+                showToast(res.message || 'Publishing failed', 'error');
+                return;
+            }
+
+            showToast('Payslip published and PDF generated!', 'success');
+            loadPayroll();
+        }
+
+        async function handlePublishAllDrafts() {
+            const month = parseInt(document.getElementById('monthFilter').value, 10);
+            const year = parseInt(document.getElementById('yearFilter').value, 10);
+
+            if (!confirm(`Are you sure you want to publish all draft/pending payslips for ${getMonthName(month)} ${year}?`)) {
+                return;
+            }
+
+            const drafts = rawPayrollData.filter(p => p.status === 'draft' || (p.status === 'pending' && parseFloat(p.basic || 0) > 0));
+            if (drafts.length === 0) {
+                showToast('No drafts or pending payrolls to publish.', 'info');
+                return;
+            }
+
+            let publishedCount = 0;
+            for (const item of drafts) {
+                const res = await API.patch(`/payroll/${item.id || 0}/publish`, {
+                    employee_id: item.employee_id,
+                    month,
+                    year
+                });
+                if (res.success) publishedCount++;
+            }
+
+            showToast(`Successfully published ${publishedCount} payslip(s)!`, 'success');
+            loadPayroll();
+        }
+
+        async function openBreakdownModal(payrollId, employeeId) {
+            const p = rawPayrollData.find(x => (payrollId > 0 && x.id === payrollId) || (x.employee_id === employeeId));
+            if (!p) return;
+
+            const monthName = getMonthName(p.month);
+            const escapedName = escapeHtml(p.employee_name || 'Employee');
+            const body = document.getElementById('breakdownBody');
+            
+            // Set loading state
+            body.innerHTML = '<div style="text-align:center; padding: 24px; color:#94a3b8;">Loading compensation statement...</div>';
+            openModal('breakdownModal');
+
+            let detailed = null;
+            if (p.id > 0) {
+                try {
+                    const res = await API.get(`/payroll/${p.id}`);
+                    if (res.success && res.data && res.data.payslip) {
+                        detailed = res.data.payslip;
+                    }
+                } catch (e) {}
+            }
+
+            const basic = detailed ? detailed.basic_salary : parseFloat(p.basic || 0);
+            const allowances = detailed ? detailed.allowances_total : parseFloat(p.allowances || 0);
+            const deductions = detailed ? detailed.deductions_total : parseFloat(p.deductions || 0);
+            const netPay = detailed ? detailed.net_salary : parseFloat(p.net_pay || 0);
+            const overtimeHours = detailed ? detailed.overtime_hours : 0;
+            const overtimePay = detailed ? detailed.overtime_pay : 0;
+            const halfDayDeduct = detailed ? detailed.half_day_deductions : 0;
+            const refNo = detailed ? detailed.reference_no : (p.reference_no || `PS-${p.year}${String(p.month).padStart(2, '0')}-${String(p.employee_id).padStart(4, '0')}`);
+
+            let otRow = '';
+            if (overtimePay > 0) {
+                otRow = `
+                    <div style="display:flex; justify-content:space-between; padding:6px 12px; background:#eef2ff; border-radius:6px; font-size:13px; color:#4f46e5;">
+                        <span>🔥 Overtime (${overtimeHours}h):</span>
+                        <strong class="num-font">+${formatCurrency(overtimePay)}</strong>
+                    </div>
+                `;
+            }
+
+            let halfDayRow = '';
+            if (halfDayDeduct > 0) {
+                halfDayRow = `
+                    <div style="display:flex; justify-content:space-between; padding:6px 12px; background:#fffbeb; border-radius:6px; font-size:13px; color:#b45309;">
+                        <span>🌓 Half-Day Deductions:</span>
+                        <strong class="num-font">-${formatCurrency(halfDayDeduct)}</strong>
+                    </div>
+                `;
+            }
+
+            body.innerHTML = `
+                <div style="background:#f8fafc; border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <h4 style="font-size:16px; font-weight:700; color:var(--text-main);">${escapeHtml(p.employee_name)}</h4>
+                            <div style="font-size:12px; color:#64748b;">${escapeHtml(p.employee_email)} • ${escapeHtml(p.department_name || 'General')}</div>
+                            <div style="font-size:11px; color:var(--primary); font-weight:600; margin-top:2px;">Ref: ${refNo}</div>
+                        </div>
+                        <span class="badge badge-${p.status}">${p.status.toUpperCase()}</span>
+                    </div>
+                    <div style="margin-top:8px; font-size:13px; font-weight:600; color:var(--primary);">
+                        Pay Period: ${monthName} ${p.year}
+                    </div>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <div style="display:flex; justify-content:space-between; padding:8px 12px; background:#f8fafc; border-radius:6px; font-size:14px;">
+                        <span>Gross Basic Pay:</span>
+                        <strong class="num-font">${formatCurrency(basic)}</strong>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; padding:8px 12px; background:#f0fdf4; border-radius:6px; font-size:14px; color:#059669;">
+                        <span>Allowances & Perks:</span>
+                        <strong class="num-font">+${formatCurrency(allowances)}</strong>
+                    </div>
+                    ${otRow}
+                    <div style="display:flex; justify-content:space-between; padding:8px 12px; background:#fef2f2; border-radius:6px; font-size:14px; color:#dc2626;">
+                        <span>Deductions & Adjustments:</span>
+                        <strong class="num-font">-${formatCurrency(deductions)}</strong>
+                    </div>
+                    ${halfDayRow}
+                    <div style="display:flex; justify-content:space-between; padding:12px; background:#eef2ff; border-radius:6px; font-size:16px; font-weight:800; color:var(--primary); margin-top:6px;">
+                        <span>Net Take-Home Salary:</span>
+                        <span class="num-font">${formatCurrency(netPay)}</span>
+                    </div>
+                </div>
+            `;
+
+            const actionContainer = document.getElementById('breakdownActions');
+            let btns = '';
+            if (p.status === 'published' && p.id > 0) {
+                btns += `<a href="${API.getBaseUrl()}/payroll/${p.id}/download?token=${API.getToken()}" target="_blank" class="btn btn-primary">📥 Download PDF</a>`;
+            } else if (p.status === 'draft' || p.status === 'pending') {
+                btns += `<button class="btn btn-success" onclick="closeModal('breakdownModal'); publishPayslip(${p.id || 0}, ${p.employee_id});">🚀 Publish Now</button>`;
+            }
+            btns += `<button class="btn btn-secondary" onclick="closeModal('breakdownModal'); openSalaryModal(${p.employee_id}, '${escapedName}');">⚙️ Configure Salary</button>`;
+            actionContainer.innerHTML = btns;
+        }
+
+        async function openSalaryModal(employeeId, employeeName) {
+            document.getElementById('salaryEmpId').value = employeeId;
+            document.getElementById('salaryEmpName').textContent = employeeName;
+            document.getElementById('salaryEffectiveFrom').value = new Date().toISOString().split('T')[0];
+            
+            // Reset fields
+            document.getElementById('salaryBasic').value = '';
+            document.getElementById('allowanceHra').value = '';
+            document.getElementById('allowanceTravel').value = '';
+            document.getElementById('allowanceMedical').value = '';
+            document.getElementById('allowanceSpecial').value = '';
+            document.getElementById('deductPf').value = '';
+            document.getElementById('deductTax').value = '';
+            document.getElementById('deductInsurance').value = '';
+            document.getElementById('deductOther').value = '';
+
+            try {
+                const res = await API.get(`/salary-structures/${employeeId}`);
+                if (res.success && res.data && res.data.salary_structure) {
+                    const s = res.data.salary_structure;
+                    document.getElementById('salaryBasic').value = s.basic || '';
+                    if (s.effective_from) document.getElementById('salaryEffectiveFrom').value = s.effective_from;
+
+                    if (Array.isArray(s.allowances)) {
+                        s.allowances.forEach(a => {
+                            const lbl = (a.label || '').toLowerCase();
+                            if (lbl.includes('hra') || lbl.includes('house')) {
+                                document.getElementById('allowanceHra').value = a.amount;
+                            } else if (lbl.includes('travel') || lbl.includes('conveyance') || lbl.includes('transport')) {
+                                document.getElementById('allowanceTravel').value = a.amount;
+                            } else if (lbl.includes('med')) {
+                                document.getElementById('allowanceMedical').value = a.amount;
+                            } else {
+                                document.getElementById('allowanceSpecial').value = a.amount;
+                            }
+                        });
+                    }
+
+                    if (Array.isArray(s.deductions)) {
+                        s.deductions.forEach(d => {
+                            const lbl = (d.label || '').toLowerCase();
+                            if (lbl.includes('pf') || lbl.includes('provident')) {
+                                document.getElementById('deductPf').value = d.amount;
+                            } else if (lbl.includes('tax')) {
+                                document.getElementById('deductTax').value = d.amount;
+                            } else if (lbl.includes('insur')) {
+                                document.getElementById('deductInsurance').value = d.amount;
+                            } else {
+                                document.getElementById('deductOther').value = d.amount;
+                            }
+                        });
+                    }
+                }
+            } catch (err) {
+                console.log('No prior salary structure configured yet.');
+            }
+
+            calculateSalaryModalTotals();
+            openModal('salaryConfigModal');
+        }
+
+        function calculateSalaryModalTotals() {
+            const basic = parseFloat(document.getElementById('salaryBasic').value || 0);
+            const hra = parseFloat(document.getElementById('allowanceHra').value || 0);
+            const travel = parseFloat(document.getElementById('allowanceTravel').value || 0);
+            const med = parseFloat(document.getElementById('allowanceMedical').value || 0);
+            const spec = parseFloat(document.getElementById('allowanceSpecial').value || 0);
+            const totalAllowances = hra + travel + med + spec;
+
+            const pf = parseFloat(document.getElementById('deductPf').value || 0);
+            const tax = parseFloat(document.getElementById('deductTax').value || 0);
+            const ins = parseFloat(document.getElementById('deductInsurance').value || 0);
+            const other = parseFloat(document.getElementById('deductOther').value || 0);
+            const totalDeductions = pf + tax + ins + other;
+
+            const gross = basic + totalAllowances;
+            const net = Math.max(0, gross - totalDeductions);
+
+            document.getElementById('modalPreviewGross').textContent = formatCurrency(gross);
+            document.getElementById('modalPreviewDeduct').textContent = '-' + formatCurrency(totalDeductions);
+            document.getElementById('modalPreviewNet').textContent = formatCurrency(net);
+        }
+
+        async function handleSaveSalaryStructure(e) {
+            e.preventDefault();
+            const btn = document.getElementById('saveSalaryBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving Structure...';
+
+            const empId = parseInt(document.getElementById('salaryEmpId').value, 10);
+            const basic = parseFloat(document.getElementById('salaryBasic').value || 0);
+            const effectiveFrom = document.getElementById('salaryEffectiveFrom').value || new Date().toISOString().split('T')[0];
+
+            const hra = parseFloat(document.getElementById('allowanceHra').value || 0);
+            const travel = parseFloat(document.getElementById('allowanceTravel').value || 0);
+            const med = parseFloat(document.getElementById('allowanceMedical').value || 0);
+            const spec = parseFloat(document.getElementById('allowanceSpecial').value || 0);
+
+            const allowances = [];
+            if (hra > 0) allowances.push({ label: 'HRA (House Rent)', amount: hra });
+            if (travel > 0) allowances.push({ label: 'Travel / Conveyance', amount: travel });
+            if (med > 0) allowances.push({ label: 'Medical Allowance', amount: med });
+            if (spec > 0) allowances.push({ label: 'Special Allowance', amount: spec });
+
+            const pf = parseFloat(document.getElementById('deductPf').value || 0);
+            const tax = parseFloat(document.getElementById('deductTax').value || 0);
+            const ins = parseFloat(document.getElementById('deductInsurance').value || 0);
+            const other = parseFloat(document.getElementById('deductOther').value || 0);
+
+            const deductions = [];
+            if (pf > 0) deductions.push({ label: 'Provident Fund (PF)', amount: pf });
+            if (tax > 0) deductions.push({ label: 'Professional Tax', amount: tax });
+            if (ins > 0) deductions.push({ label: 'Health Insurance', amount: ins });
+            if (other > 0) deductions.push({ label: 'Other Deductions', amount: other });
+
+            const payload = {
+                employee_id: empId,
+                basic: basic,
+                effective_from: effectiveFrom,
+                allowances: allowances,
+                deductions: deductions
+            };
+
+            const res = await API.post('/salary-structures', payload);
+            btn.disabled = false;
+            btn.textContent = 'Save Salary Structure';
+
+            if (!res.success) {
+                showToast(res.message || 'Failed to save salary structure', 'error');
+                return;
+            }
+
+            closeModal('salaryConfigModal');
+            showToast('Salary structure assigned successfully!', 'success');
+            loadPayroll();
+        }
+    </script>
+</body>
+</html>
+

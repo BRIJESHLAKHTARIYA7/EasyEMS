@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Documents - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Employee Documents & Policies</h1>
+                    <p>Access downloadable company handbooks, compliance policies, and personal tax/contract records.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Available Document Library</h2>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="empDocsTable">
+                            <thead>
+                                <tr>
+                                    <th>Document Title</th>
+                                    <th>Category</th>
+                                    <th>Scope</th>
+                                    <th>Published On</th>
+                                    <th>Download</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">Loading documents...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireEmployee();
+            Auth.renderLayout('documents');
+            loadMyDocuments();
+        });
+
+        async function loadMyDocuments() {
+            const res = await API.get('/documents');
+            const tbody = document.querySelector('#empDocsTable tbody');
+
+            if (res.success && Array.isArray(res.data)) {
+                if (res.data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">No documents available in your library.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = res.data.map(doc => `
+                    <tr>
+                        <td><strong>${doc.title}</strong></td>
+                        <td><span class="badge badge-policy">${doc.type}</span></td>
+                        <td>
+                            ${doc.is_company_wide ? `
+                                <span class="badge badge-active">🌐 Company-Wide</span>
+                            ` : `
+                                <span class="badge badge-draft">🔒 Personal File</span>
+                            `}
+                        </td>
+                        <td>${formatDate(doc.created_at)}</td>
+                        <td>
+                            <a href="${API.getBaseUrl()}/documents/${doc.id}/download?token=${API.getToken()}" target="_blank" class="btn btn-sm btn-primary">
+                                📥 Download
+                            </a>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+    </script>
+</body>
+</html>

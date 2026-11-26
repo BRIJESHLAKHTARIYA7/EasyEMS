@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Departments - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Department Management</h1>
+                    <p>Organize organizational units, divisions, and team assignments.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openAddModal()">+ Add Department</button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card">
+                    <div class="table-responsive">
+                        <table class="data-table" id="departmentsTable">
+                            <thead>
+                                <tr>
+                                    <th>Department Name</th>
+                                    <th>Code</th>
+                                    <th>Description</th>
+                                    <th>Active Staff</th>
+                                    <th>Created On</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">Loading departments...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Add/Edit Department Modal -->
+    <div class="modal-overlay" id="deptModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modalTitle">Add Department</h3>
+                <button class="modal-close-btn" onclick="closeModal('deptModal')">&times;</button>
+            </div>
+            <form onsubmit="handleSaveDept(event)">
+                <input type="hidden" id="deptId">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Department Name *</label>
+                        <input type="text" id="deptName" class="form-control" placeholder="e.g. Quality Assurance" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Department Code</label>
+                        <input type="text" id="deptCode" class="form-control" placeholder="e.g. QA">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <textarea id="deptDesc" class="form-control" placeholder="Brief summary of department responsibilities"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('deptModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveDeptBtn">Save Department</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('departments');
+            loadDepartments();
+        });
+
+        async function loadDepartments() {
+            const res = await API.get('/departments');
+            const tbody = document.querySelector('#departmentsTable tbody');
+            const depts = extractArray(res, 'departments');
+            
+            if (depts.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No departments found.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = depts.map(d => `
+                <tr>
+                    <td><strong>${d.name}</strong></td>
+                    <td><span class="badge badge-hr">${d.code || 'DEPT'}</span></td>
+                    <td>${d.description || '<span style="color:#94a3b8;">-</span>'}</td>
+                    <td><span class="badge badge-active">${d.employee_count || 0} employee(s)</span></td>
+                    <td>${formatDate(d.created_at)}</td>
+                    <td>
+                        <button class="btn btn-sm btn-secondary" onclick="openEditModal(${d.id}, '${d.name.replace(/'/g, "\\'")}', '${(d.code || '').replace(/'/g, "\\'")}', '${(d.description || '').replace(/'/g, "\\'")}')">Edit</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteDept(${d.id}, '${d.name.replace(/'/g, "\\'")}')">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openAddModal() {
+            document.getElementById('modalTitle').textContent = 'Add Department';
+            document.getElementById('deptId').value = '';
+            document.getElementById('deptName').value = '';
+            document.getElementById('deptCode').value = '';
+            document.getElementById('deptDesc').value = '';
+            openModal('deptModal');
+        }
+
+        function openEditModal(id, name, code, desc) {
+            document.getElementById('modalTitle').textContent = 'Edit Department';
+            document.getElementById('deptId').value = id;
+            document.getElementById('deptName').value = name;
+            document.getElementById('deptCode').value = code;
+            document.getElementById('deptDesc').value = desc;
+            openModal('deptModal');
+        }
+
+        async function handleSaveDept(e) {
+            e.preventDefault();
+            const id = document.getElementById('deptId').value;
+            const payload = {
+                name: document.getElementById('deptName').value.trim(),
+                code: document.getElementById('deptCode').value.trim() || null,
+                description: document.getElementById('deptDesc').value.trim() || null,
+            };
+
+            let res;
+            if (id) {
+                res = await API.patch(`/departments/${id}`, payload);
+            } else {
+                res = await API.post('/departments', payload);
+            }
+
+            if (!res.success) {
+                showToast(res.message || 'Operation failed', 'error');
+                return;
+            }
+
+            closeModal('deptModal');
+            showToast(id ? 'Department updated successfully!' : 'Department created successfully!', 'success');
+            loadDepartments();
+        }
+
+        async function deleteDept(id, name) {
+            if (!confirm(`Are you sure you want to delete the department '${name}'?`)) return;
+            const res = await API.delete(`/departments/${id}`);
+            if (res.success) {
+                showToast('Department deleted.', 'success');
+                loadDepartments();
+            } else {
+                showToast(res.message || 'Delete failed', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

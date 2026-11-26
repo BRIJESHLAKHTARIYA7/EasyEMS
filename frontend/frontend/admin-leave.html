@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leave Management - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Leave Approvals & Quota Policies</h1>
+                    <p>Process employee time-off applications, review balances, and configure annual quotas.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openPolicyModal()">+ New Leave Policy</button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Tabs -->
+                <div class="auth-tabs" style="max-width: 440px; margin-bottom: 20px;">
+                    <button type="button" class="auth-tab-btn active" id="tabPending" onclick="switchTab('pending')">
+                        ⏳ Pending Requests (<span id="pendingCount">0</span>)
+                    </button>
+                    <button type="button" class="auth-tab-btn" id="tabAll" onclick="switchTab('all')">
+                        📋 All Requests
+                    </button>
+                    <button type="button" class="auth-tab-btn" id="tabPolicies" onclick="switchTab('policies')">
+                        ⚙️ Leave Policies
+                    </button>
+                </div>
+
+                <!-- Requests Table View -->
+                <div id="requestsSection">
+                    <div class="card">
+                        <div class="table-responsive">
+                            <table class="data-table" id="leaveTable">
+                                <thead>
+                                    <tr>
+                                        <th>Employee</th>
+                                        <th>Leave Type</th>
+                                        <th>Dates</th>
+                                        <th>Duration</th>
+                                        <th>Reason</th>
+                                        <th>Status</th>
+                                        <th>Applied On</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">Loading leave requests...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Policies Section View -->
+                <div id="policiesSection" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Configured Annual Leave Quotas</h2>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="policiesTable">
+                                <thead>
+                                    <tr>
+                                        <th>Leave Policy Name</th>
+                                        <th>Annual Quota (Days)</th>
+                                        <th>Created On</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="3" style="text-align: center; color: #94a3b8; padding: 24px;">Loading policies...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Review Modal -->
+    <div class="modal-overlay" id="reviewModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Review Leave Application</h3>
+                <button class="modal-close-btn" onclick="closeModal('reviewModal')">&times;</button>
+            </div>
+            <form onsubmit="handleReviewSubmit(event)">
+                <input type="hidden" id="reviewId">
+                <input type="hidden" id="reviewAction">
+                <div class="modal-body">
+                    <div style="background:#f8fafc; border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
+                        <div style="font-size: 15px; font-weight: 700; margin-bottom: 4px;" id="reviewEmpName">-</div>
+                        <div style="font-size: 13px; color: #64748b;" id="reviewDetails">-</div>
+                        <div style="margin-top: 10px; font-size: 13px; font-style: italic; color: #334155;" id="reviewReason">-</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Reviewer Note / Comment</label>
+                        <textarea id="reviewComment" class="form-control" placeholder="Optional notes for employee..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('reviewModal')">Cancel</button>
+                    <button type="submit" class="btn btn-success" id="reviewConfirmBtn">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Policy Modal -->
+    <div class="modal-overlay" id="policyModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Create Annual Leave Policy</h3>
+                <button class="modal-close-btn" onclick="closeModal('policyModal')">&times;</button>
+            </div>
+            <form onsubmit="handlePolicySubmit(event)">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Leave Policy Name *</label>
+                        <input type="text" id="policyName" class="form-control" placeholder="e.g. Study Leave" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Annual Quota (Days) *</label>
+                        <input type="number" id="policyQuota" class="form-control" min="1" max="365" placeholder="10" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('policyModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Policy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let currentTab = 'pending';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('leave');
+            loadLeaves();
+            loadPolicies();
+        });
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tabPending').classList.toggle('active', tab === 'pending');
+            document.getElementById('tabAll').classList.toggle('active', tab === 'all');
+            document.getElementById('tabPolicies').classList.toggle('active', tab === 'policies');
+
+            document.getElementById('requestsSection').style.display = (tab === 'policies') ? 'none' : 'block';
+            document.getElementById('policiesSection').style.display = (tab === 'policies') ? 'block' : 'none';
+
+            if (tab === 'policies') {
+                loadPolicies();
+            } else {
+                loadLeaves();
+            }
+        }
+
+        async function loadLeaves() {
+            const status = (currentTab === 'pending') ? 'pending' : null;
+            const res = await API.get('/leaves', { status });
+            const tbody = document.querySelector('#leaveTable tbody');
+
+            if (res.success && Array.isArray(res.data)) {
+                if (currentTab === 'pending') {
+                    document.getElementById('pendingCount').textContent = res.data.length;
+                }
+
+                if (res.data.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">No ${currentTab === 'pending' ? 'pending ' : ''}leave requests found.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = res.data.map(l => `
+                    <tr>
+                        <td><strong>${l.employee_name}</strong></td>
+                        <td><span class="badge badge-leave">${l.leave_type_name}</span></td>
+                        <td>${formatDate(l.start_date)} - ${formatDate(l.end_date)}</td>
+                        <td><strong>${l.days_requested} day(s)</strong></td>
+                        <td style="max-width: 220px; font-size: 13px;">${l.reason}</td>
+                        <td><span class="badge badge-${l.status}">${l.status}</span></td>
+                        <td>${formatDate(l.created_at)}</td>
+                        <td>
+                            ${l.status === 'pending' ? `
+                                <div style="display:flex; gap:6px;">
+                                    <button class="btn btn-sm btn-success" onclick="openReviewModal(${l.id}, 'approve', '${l.employee_name.replace(/'/g, "\\'")}', '${l.leave_type_name}', '${l.days_requested}', '${(l.reason || '').replace(/'/g, "\\'")}')">Approve</button>
+                                    <button class="btn btn-sm btn-danger" onclick="openReviewModal(${l.id}, 'reject', '${l.employee_name.replace(/'/g, "\\'")}', '${l.leave_type_name}', '${l.days_requested}', '${(l.reason || '').replace(/'/g, "\\'")}')">Reject</button>
+                                </div>
+                            ` : `<span style="font-size:12px; color:#64748b;">Reviewed</span>`}
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        async function loadPolicies() {
+            const res = await API.get('/leaves/types');
+            const tbody = document.querySelector('#policiesTable tbody');
+            if (res.success && Array.isArray(res.data)) {
+                tbody.innerHTML = res.data.map(p => `
+                    <tr>
+                        <td><strong>${p.name}</strong></td>
+                        <td><span class="badge badge-active">${p.annual_quota} days / year</span></td>
+                        <td>${formatDate(p.created_at)}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function openReviewModal(id, action, name, type, days, reason) {
+            document.getElementById('reviewId').value = id;
+            document.getElementById('reviewAction').value = action;
+            document.getElementById('reviewEmpName').textContent = `${action === 'approve' ? 'Approve' : 'Reject'} Application for ${name}`;
+            document.getElementById('reviewDetails').textContent = `Type: ${type} • Duration: ${days} day(s)`;
+            document.getElementById('reviewReason').textContent = `Reason: "${reason}"`;
+            document.getElementById('reviewComment').value = '';
+
+            const confirmBtn = document.getElementById('reviewConfirmBtn');
+            if (action === 'approve') {
+                confirmBtn.className = 'btn btn-success';
+                confirmBtn.textContent = 'Approve Leave';
+            } else {
+                confirmBtn.className = 'btn btn-danger';
+                confirmBtn.textContent = 'Reject Leave';
+            }
+
+            openModal('reviewModal');
+        }
+
+        async function handleReviewSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('reviewId').value;
+            const action = document.getElementById('reviewAction').value;
+            const admin_comment = document.getElementById('reviewComment').value.trim();
+
+            const res = await API.patch(`/leaves/${id}/${action}`, { admin_comment });
+            if (!res.success) {
+                showToast(res.message || 'Action failed', 'error');
+                return;
+            }
+
+            closeModal('reviewModal');
+            showToast(`Leave request ${action}d successfully!`, 'success');
+            loadLeaves();
+        }
+
+        function openPolicyModal() {
+            document.getElementById('policyName').value = '';
+            document.getElementById('policyQuota').value = '10';
+            openModal('policyModal');
+        }
+
+        async function handlePolicySubmit(e) {
+            e.preventDefault();
+            const payload = {
+                name: document.getElementById('policyName').value.trim(),
+                annual_quota: parseInt(document.getElementById('policyQuota').value, 10),
+            };
+
+            const res = await API.post('/leaves/types', payload);
+            if (!res.success) {
+                showToast(res.message || 'Failed to create policy', 'error');
+                return;
+            }
+
+            closeModal('policyModal');
+            showToast('Leave policy created successfully!', 'success');
+            loadPolicies();
+        }
+    </script>
+</body>
+</html>

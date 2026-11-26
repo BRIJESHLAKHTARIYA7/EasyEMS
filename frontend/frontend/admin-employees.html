@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Management - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Employee Directory & Onboarding</h1>
+                    <p>Manage employee records, approve pending applicants, and edit profiles.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openAddEmployeeModal()">+ Add Employee</button>
+                    <button class="notif-bell-btn" id="notifBellBtn" title="Notifications">
+                        🔔
+                        <span class="notif-badge-pill" id="notifBadge" style="display: none;">0</span>
+                    </button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header">
+                            <h3>Notifications</h3>
+                            <button onclick="Auth.markAllNotificationsRead()" class="btn btn-sm btn-secondary" style="font-size: 11px;">Mark all read</button>
+                        </div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Tab Controls -->
+                <div class="auth-tabs" style="max-width: 400px; margin-bottom: 20px;">
+                    <button type="button" class="auth-tab-btn active" id="tabEmployees" onclick="switchTab('active')">
+                        👥 Active Workforce
+                    </button>
+                    <button type="button" class="auth-tab-btn" id="tabPending" onclick="switchTab('pending')">
+                        ⏳ Pending Signups (<span id="pendingTabCount">0</span>)
+                    </button>
+                </div>
+
+                <!-- Active Workforce View -->
+                <div id="activeWorkforceSection">
+                    <div class="card">
+                        <div class="card-header" style="flex-wrap: wrap; gap: 14px;">
+                            <div style="display: flex; gap: 12px; flex: 1; min-width: 280px;">
+                                <input type="text" id="searchInput" class="form-control" placeholder="Search by name, email, designation..." oninput="debounceSearch()">
+                                <select id="deptFilter" class="form-control" style="max-width: 200px;" onchange="loadEmployees()">
+                                    <option value="">All Departments</option>
+                                </select>
+                                <select id="statusFilter" class="form-control" style="max-width: 150px;" onchange="loadEmployees()">
+                                    <option value="">All Statuses</option>
+                                    <option value="active" selected>Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="employeesTable">
+                                <thead>
+                                    <tr>
+                                        <th>Employee</th>
+                                        <th>Department</th>
+                                        <th>Designation</th>
+                                        <th>Phone</th>
+                                        <th>Status</th>
+                                        <th>Joined</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 24px;">Loading employee records...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pending Signups View -->
+                <div id="pendingSignupsSection" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Applicant Registration Queue</h2>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="pendingTable">
+                                <thead>
+                                    <tr>
+                                        <th>Applicant Name</th>
+                                        <th>Email</th>
+                                        <th>Phone</th>
+                                        <th>Registered On</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">Loading pending signups...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Add Employee Modal -->
+    <div class="modal-overlay" id="addEmployeeModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Add New Employee</h3>
+                <button class="modal-close-btn" onclick="closeModal('addEmployeeModal')">&times;</button>
+            </div>
+            <form onsubmit="handleAddEmployee(event)">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Full Name *</label>
+                        <input type="text" id="addName" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Work Email *</label>
+                        <input type="email" id="addEmail" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Password *</label>
+                        <input type="password" id="addPassword" class="form-control" minlength="6" required>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Department *</label>
+                            <select id="addDept" class="form-control" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Designation *</label>
+                            <input type="text" id="addDesignation" class="form-control" placeholder="e.g. Software Engineer" required>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Phone</label>
+                            <input type="tel" id="addPhone" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Joining Date</label>
+                            <input type="date" id="addJoiningDate" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('addEmployeeModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Approve Signup Modal -->
+    <div class="modal-overlay" id="approveSignupModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Approve Employee Registration</h3>
+                <button class="modal-close-btn" onclick="closeModal('approveSignupModal')">&times;</button>
+            </div>
+            <form onsubmit="handleApproveSignup(event)">
+                <input type="hidden" id="approveUserId">
+                <div class="modal-body">
+                    <p style="margin-bottom: 16px; font-size: 14px;">Confirm department and position details for <strong id="approveUserName">-</strong>:</p>
+                    <div class="form-group">
+                        <label class="form-label">Assign Department *</label>
+                        <select id="approveDept" class="form-control" required></select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Job Title / Designation *</label>
+                        <input type="text" id="approveDesignation" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Joining Date</label>
+                        <input type="date" id="approveJoiningDate" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('approveSignupModal')">Cancel</button>
+                    <button type="submit" class="btn btn-success">Approve & Activate</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let searchTimeout;
+        let currentTab = 'active';
+        let departments = [];
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('employees');
+
+            await loadDepartments();
+            loadEmployees();
+            loadPendingSignups();
+        });
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tabEmployees').classList.toggle('active', tab === 'active');
+            document.getElementById('tabPending').classList.toggle('active', tab === 'pending');
+
+            document.getElementById('activeWorkforceSection').style.display = tab === 'active' ? 'block' : 'none';
+            document.getElementById('pendingSignupsSection').style.display = tab === 'pending' ? 'block' : 'none';
+
+            if (tab === 'pending') {
+                loadPendingSignups();
+            } else {
+                loadEmployees();
+            }
+        }
+
+        async function loadDepartments() {
+            const res = await API.get('/departments');
+            const depts = Array.isArray(res.data) ? res.data : (res.data?.departments || []);
+            if (res.success && Array.isArray(depts)) {
+                departments = depts;
+                const filterSelect = document.getElementById('deptFilter');
+                const addSelect = document.getElementById('addDept');
+                const approveSelect = document.getElementById('approveDept');
+
+                filterSelect.innerHTML = '<option value="">All Departments</option>';
+                addSelect.innerHTML = '<option value="">Select Department...</option>';
+                approveSelect.innerHTML = '<option value="">Select Department...</option>';
+
+                departments.forEach(d => {
+                    const opt1 = new Option(`${d.name} (${d.code || 'DEPT'})`, d.id);
+                    const opt2 = new Option(`${d.name} (${d.code || 'DEPT'})`, d.id);
+                    const opt3 = new Option(`${d.name} (${d.code || 'DEPT'})`, d.id);
+
+                    filterSelect.add(opt1);
+                    addSelect.add(opt2);
+                    approveSelect.add(opt3);
+                });
+            }
+        }
+
+        async function loadEmployees() {
+            const search = document.getElementById('searchInput').value.trim();
+            const department_id = document.getElementById('deptFilter').value;
+            const status = document.getElementById('statusFilter').value;
+
+            const res = await API.get('/employees', { search, department_id, status });
+            const tbody = document.querySelector('#employeesTable tbody');
+
+            if (res.success && Array.isArray(res.data.employees || res.data)) {
+                const list = res.data.employees || res.data;
+                if (list.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8; padding: 24px;">No employees match the selected criteria.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = list.map(emp => `
+                    <tr>
+                        <td>
+                            <strong>${emp.full_name}</strong><br>
+                            <small style="color: #64748b;">${emp.email}</small>
+                        </td>
+                        <td>${emp.department_name || '<span style="color:#94a3b8;">Unassigned</span>'}</td>
+                        <td>${emp.designation || '-'}</td>
+                        <td>${emp.phone || '-'}</td>
+                        <td><span class="badge badge-${emp.status}">${emp.status}</span></td>
+                        <td>${formatDate(emp.joining_date || emp.created_at)}</td>
+                        <td>
+                            ${emp.status === 'active' ? `
+                                <button class="btn btn-sm btn-danger" onclick="deactivateEmployee(${emp.id}, '${emp.full_name}')">Deactivate</button>
+                            ` : `<span style="color: #94a3b8; font-size: 12px;">Inactive</span>`}
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        async function loadPendingSignups() {
+            const res = await API.get('/employees/pending');
+            const tbody = document.querySelector('#pendingTable tbody');
+            const countBadge = document.getElementById('pendingTabCount');
+
+            if (res.success && Array.isArray(res.data)) {
+                countBadge.textContent = res.data.length;
+                if (res.data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">No pending registrations waiting for approval.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = res.data.map(p => `
+                    <tr>
+                        <td><strong>${p.full_name}</strong></td>
+                        <td>${p.email}</td>
+                        <td>${p.phone || '-'}</td>
+                        <td>${formatDateTime(p.created_at)}</td>
+                        <td>
+                            <button class="btn btn-sm btn-success" onclick="openApproveModal(${p.id}, '${p.full_name}', ${p.department_id || 'null'}, '${p.designation || ''}')">Approve</button>
+                            <button class="btn btn-sm btn-danger" onclick="rejectSignup(${p.id}, '${p.full_name}')">Reject</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function debounceSearch() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(loadEmployees, 300);
+        }
+
+        function openAddEmployeeModal() {
+            document.getElementById('addJoiningDate').value = new Date().toISOString().split('T')[0];
+            openModal('addEmployeeModal');
+        }
+
+        async function handleAddEmployee(e) {
+            e.preventDefault();
+            const payload = {
+                full_name: document.getElementById('addName').value.trim(),
+                email: document.getElementById('addEmail').value.trim(),
+                password: document.getElementById('addPassword').value,
+                department_id: document.getElementById('addDept').value,
+                designation: document.getElementById('addDesignation').value.trim(),
+                phone: document.getElementById('addPhone').value.trim() || null,
+            };
+
+            const res = await API.post('/auth/signup', payload);
+            if (!res.success) {
+                showToast(res.message || 'Failed to add employee', 'error');
+                return;
+            }
+
+            // Immediately approve newly admin-created employee
+            const newUserId = res.data.user.id;
+            await API.patch(`/employees/${newUserId}/approve`, {
+                department_id: payload.department_id,
+                designation: payload.designation,
+                joining_date: document.getElementById('addJoiningDate').value || null
+            });
+
+            closeModal('addEmployeeModal');
+            showToast('Employee created and activated successfully!', 'success');
+            loadEmployees();
+        }
+
+        function openApproveModal(id, name, deptId, designation) {
+            document.getElementById('approveUserId').value = id;
+            document.getElementById('approveUserName').textContent = name;
+            if (deptId) document.getElementById('approveDept').value = deptId;
+            document.getElementById('approveDesignation').value = designation || '';
+            document.getElementById('approveJoiningDate').value = new Date().toISOString().split('T')[0];
+            openModal('approveSignupModal');
+        }
+
+        async function handleApproveSignup(e) {
+            e.preventDefault();
+            const id = document.getElementById('approveUserId').value;
+            const payload = {
+                department_id: document.getElementById('approveDept').value,
+                designation: document.getElementById('approveDesignation').value.trim(),
+                joining_date: document.getElementById('approveJoiningDate').value || null,
+            };
+
+            const res = await API.patch(`/employees/${id}/approve`, payload);
+            if (!res.success) {
+                showToast(res.message || 'Approval failed', 'error');
+                return;
+            }
+
+            closeModal('approveSignupModal');
+            showToast('Applicant approved successfully!', 'success');
+            loadPendingSignups();
+            loadEmployees();
+        }
+
+        async function rejectSignup(id, name) {
+            if (!confirm(`Are you sure you want to reject the application for ${name}?`)) return;
+
+            const res = await API.patch(`/employees/${id}/reject`, {});
+            if (res.success) {
+                showToast('Application rejected.', 'info');
+                loadPendingSignups();
+            } else {
+                showToast(res.message || 'Rejection failed', 'error');
+            }
+        }
+
+        async function deactivateEmployee(id, name) {
+            if (!confirm(`Are you sure you want to deactivate ${name}? They will no longer be able to log in.`)) return;
+
+            const res = await API.patch(`/employees/${id}/deactivate`, {});
+            if (res.success) {
+                showToast('Employee deactivated.', 'success');
+                loadEmployees();
+            } else {
+                showToast(res.message || 'Action failed', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

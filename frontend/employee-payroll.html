@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Payslips & Salary - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Salary Breakdown & Payslip Statements</h1>
+                    <p>Review active compensation structure and download official monthly PDF payslips.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Salary Structure Cards -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Basic Salary</h3>
+                            <div class="metric-value num-font" id="structBasic">₹0.00</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">💼</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Allowances Total</h3>
+                            <div class="metric-value num-font" style="color: #10b981;" id="structAllowances">+₹0.00</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">📈</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Deductions Total</h3>
+                            <div class="metric-value num-font" style="color: #ef4444;" id="structDeductions">-₹0.00</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-rose">📉</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Estimated Monthly Net</h3>
+                            <div class="metric-value num-font" id="structNet">₹0.00</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-sky">💰</div>
+                    </div>
+                </div>
+
+                <!-- Published Payslips Table -->
+                <div class="card">
+                    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                        <h2>Published Payslip Archive</h2>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="loadPublishedPayslips()">🔄 Refresh</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="empPayslipsTable">
+                            <thead>
+                                <tr>
+                                    <th>Pay Period</th>
+                                    <th>Reference No</th>
+                                    <th>Basic Salary</th>
+                                    <th>Gross Earnings</th>
+                                    <th>Total Deductions</th>
+                                    <th>Net Take-Home</th>
+                                    <th>Status</th>
+                                    <th style="text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">Loading payslips...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- View Payslip Modal -->
+    <div class="modal-overlay" id="viewPayslipModal">
+        <div class="modal-card" style="max-width: 780px; padding: 0; overflow: hidden;">
+            <div style="background: linear-gradient(135deg, #1e293b, #0f172a); color: white; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="background: var(--primary); width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px;">📄</div>
+                    <div>
+                        <h3 style="margin: 0; font-size: 18px; font-weight: 700; color: white;">Salary Payslip Statement</h3>
+                        <p style="margin: 2px 0 0 0; font-size: 12px; color: #94a3b8;" id="modalPayslipRef">Ref: PS-0000-0000</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closeModal('viewPayslipModal')" style="color: #94a3b8; font-size: 24px;">&times;</button>
+            </div>
+
+            <div class="modal-body" style="padding: 24px; max-height: 75vh; overflow-y: auto;">
+                <!-- Header Branding Box -->
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #f1f5f9; padding-bottom: 16px; margin-bottom: 20px;">
+                    <div>
+                        <h2 style="font-size: 20px; font-weight: 800; color: #1e293b; margin: 0;">EasyEMS Technologies Inc.</h2>
+                        <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">Cloud Enterprise Workforce & Human Resource Management</p>
+                    </div>
+                    <div style="text-align: right;">
+                        <span class="badge badge-published" id="modalPayslipStatus" style="font-size: 12px; padding: 4px 10px;">Published</span>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 4px;" id="modalPaymentDate">Paid on: -</div>
+                    </div>
+                </div>
+
+                <!-- Employee & Period Summary Grid -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: #f8fafc; padding: 16px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #e2e8f0;">
+                    <div>
+                        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Employee Information</div>
+                        <div style="font-size: 15px; font-weight: 700; color: #0f172a;" id="modalEmpName">-</div>
+                        <div style="font-size: 12px; color: #475569; margin-top: 2px;">
+                            <span>ID: <strong id="modalEmpCode" style="color: var(--primary);">-</strong></span> &bull; 
+                            <span id="modalEmpDesignation">-</span>
+                        </div>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Dept: <strong id="modalEmpDept">-</strong></div>
+                    </div>
+                    <div>
+                        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Pay Statement Details</div>
+                        <div style="font-size: 14px; font-weight: 700; color: #0f172a;" id="modalPayMonth">-</div>
+                        <div style="font-size: 12px; color: #475569; margin-top: 2px;">Period: <span id="modalPayPeriod">-</span></div>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Currency: <strong>Indian Rupee (₹ / INR)</strong></div>
+                    </div>
+                </div>
+
+                <!-- Earnings & Deductions Tables -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <!-- Earnings Section -->
+                    <div>
+                        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: #166534; margin-bottom: 10px; display: flex; justify-content: space-between;">
+                            <span>📈 Earnings & Additions</span>
+                            <span>Amount (₹)</span>
+                        </div>
+                        <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
+                            <tbody id="modalEarningsBody">
+                                <!-- Dynamic earnings lines -->
+                            </tbody>
+                            <tfoot>
+                                <tr style="border-top: 2px solid #e2e8f0; font-weight: 700;">
+                                    <td style="padding: 8px 4px; color: #0f172a;">Gross Earnings</td>
+                                    <td style="padding: 8px 4px; text-align: right; color: #16a34a;" id="modalGrossEarnings">₹0.00</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- Deductions Section -->
+                    <div>
+                        <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: #991b1b; margin-bottom: 10px; display: flex; justify-content: space-between;">
+                            <span>📉 Deductions & Adjustments</span>
+                            <span>Amount (₹)</span>
+                        </div>
+                        <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
+                            <tbody id="modalDeductionsBody">
+                                <!-- Dynamic deduction lines -->
+                            </tbody>
+                            <tfoot>
+                                <tr style="border-top: 2px solid #e2e8f0; font-weight: 700;">
+                                    <td style="padding: 8px 4px; color: #0f172a;">Total Deductions</td>
+                                    <td style="padding: 8px 4px; text-align: right; color: #dc2626;" id="modalTotalDeductions">₹0.00</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Net Take-Home Callout Banner -->
+                <div style="background: linear-gradient(135deg, #4f46e5, #3730a3); color: white; padding: 18px 24px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);">
+                    <div>
+                        <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.9;">Total Net Take-Home Salary</div>
+                        <div style="font-size: 12px; opacity: 0.75; margin-top: 2px;">(Gross Earnings minus Total Deductions)</div>
+                    </div>
+                    <div style="font-size: 26px; font-weight: 800; letter-spacing: -0.5px;" class="num-font" id="modalNetPay">
+                        ₹0.00
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center;">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('viewPayslipModal')">Close</button>
+                <a href="#" id="modalDownloadBtn" target="_blank" class="btn btn-primary" style="display: flex; align-items: center; gap: 8px;">
+                    📥 Download Payslip (PDF)
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const user = Auth.requireEmployee();
+            Auth.renderLayout('payroll');
+
+            if (user) {
+                await loadSalaryStructure(user.id);
+            }
+            loadPublishedPayslips();
+
+            // Real-time automatic updates
+            window.addEventListener('easyems:payroll', async () => {
+                if (user) await loadSalaryStructure(user.id);
+                loadPublishedPayslips();
+            });
+            window.addEventListener('easyems:salary', async () => {
+                if (user) await loadSalaryStructure(user.id);
+                loadPublishedPayslips();
+            });
+        });
+
+        async function loadSalaryStructure(employeeId) {
+            try {
+                const res = await API.get(`/salary-structures/${employeeId}`);
+                if (res.success && res.data) {
+                    const s = res.data.salary_structure || res.data;
+                    const basic = parseFloat(s.basic || s.basic_salary || 0);
+                    const allow = parseFloat(s.total_allowances || s.allowances || 0);
+                    const deduct = parseFloat(s.total_deductions || s.deductions || 0);
+                    const net = parseFloat(s.net_salary || s.net_pay || (basic + allow - deduct));
+
+                    document.getElementById('structBasic').textContent = formatCurrency(basic);
+                    document.getElementById('structAllowances').textContent = '+' + formatCurrency(allow);
+                    document.getElementById('structDeductions').textContent = '-' + formatCurrency(deduct);
+                    document.getElementById('structNet').textContent = formatCurrency(net);
+                }
+            } catch (e) {
+                console.log('No salary structure assigned yet.');
+            }
+        }
+
+        async function loadPublishedPayslips() {
+            const res = await API.get('/payroll/me');
+            const tbody = document.querySelector('#empPayslipsTable tbody');
+            const records = extractArray(res, 'payroll');
+
+            if (records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 28px; font-size: 14px;">' +
+                    'Payslip is not available yet.<br><small style="color: #64748b;">Your monthly payslip statements will appear here once finalized and published by HR.</small>' +
+                    '</td></tr>';
+                return;
+            }
+
+            const monthNames = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+            tbody.innerHTML = records.map(p => {
+                const period = `${monthNames[p.month] || p.month} ${p.year}`;
+                const refNo = p.reference_no || `PS-${p.year}${String(p.month).padStart(2, '0')}-${String(p.employee_id).padStart(4, '0')}`;
+                const gross = parseFloat(p.basic || 0) + parseFloat(p.allowances || 0);
+                const downloadUrl = `${API.getBaseUrl()}/payroll/${p.id}/download?token=${API.getToken()}`;
+
+                return `
+                    <tr>
+                        <td><strong>${period}</strong></td>
+                        <td><code style="font-size:12px; color:var(--primary); font-weight:600;">${refNo}</code></td>
+                        <td>${formatCurrency(p.basic)}</td>
+                        <td style="color:#10b981;">${formatCurrency(gross)}</td>
+                        <td style="color:#ef4444;">-${formatCurrency(p.deductions)}</td>
+                        <td><strong style="color:var(--primary); font-size:15px;">${formatCurrency(p.net_pay)}</strong></td>
+                        <td><span class="badge badge-published">Published</span></td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <button class="btn btn-sm btn-secondary" onclick="viewPayslipModal(${p.id})" style="margin-right: 6px;">
+                                👁️ View Payslip
+                            </button>
+                            <a href="${downloadUrl}" target="_blank" class="btn btn-sm btn-primary">
+                                📥 PDF
+                            </a>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function viewPayslipModal(payrollId) {
+            try {
+                const res = await API.get(`/payroll/${payrollId}`);
+                if (!res.success || !res.data || !res.data.payslip) {
+                    showToast(res.message || 'Payslip is not available yet.', 'error');
+                    return;
+                }
+
+                const p = res.data.payslip;
+
+                document.getElementById('modalPayslipRef').textContent = `Reference: ${p.reference_no || 'PS-' + p.id}`;
+                document.getElementById('modalPayslipStatus').textContent = (p.status || 'published').toUpperCase();
+                document.getElementById('modalPaymentDate').textContent = `Paid on: ${formatDate(p.payment_date)}`;
+                document.getElementById('modalEmpName').textContent = p.employee_name || 'Employee';
+                document.getElementById('modalEmpCode').textContent = p.employee_code || `EMP-${p.employee_id}`;
+                document.getElementById('modalEmpDesignation').textContent = p.designation || 'Staff';
+                document.getElementById('modalEmpDept').textContent = p.department_name || 'General';
+                document.getElementById('modalPayMonth').textContent = `${p.month_name} ${p.year}`;
+                document.getElementById('modalPayPeriod').textContent = p.pay_period || `${p.month_name} ${p.year}`;
+
+                // Earnings Rows
+                const earningsTbody = document.getElementById('modalEarningsBody');
+                let earningsHtml = `
+                    <tr style="border-bottom: 1px solid #f1f5f9;">
+                        <td style="padding: 6px 4px; color: #334155;">Basic Salary</td>
+                        <td style="padding: 6px 4px; text-align: right; font-weight: 600;">${formatCurrency(p.basic_salary)}</td>
+                    </tr>
+                `;
+
+                if (Array.isArray(p.allowances_breakdown) && p.allowances_breakdown.length > 0) {
+                    p.allowances_breakdown.forEach(item => {
+                        earningsHtml += `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 6px 4px; color: #475569;">${item.label || 'Allowance'}</td>
+                                <td style="padding: 6px 4px; text-align: right; color: #16a34a;">+${formatCurrency(item.amount)}</td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                if (parseFloat(p.overtime_pay || 0) > 0) {
+                    earningsHtml += `
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="padding: 6px 4px; color: #4f46e5; font-weight: 600;">Overtime Pay (${p.overtime_hours || 0} hrs)</td>
+                            <td style="padding: 6px 4px; text-align: right; color: #4f46e5; font-weight: 600;">+${formatCurrency(p.overtime_pay)}</td>
+                        </tr>
+                    `;
+                }
+
+                earningsTbody.innerHTML = earningsHtml;
+                document.getElementById('modalGrossEarnings').textContent = formatCurrency(p.gross_salary || (parseFloat(p.basic_salary || 0) + parseFloat(p.allowances_total || 0)));
+
+                // Deductions Rows
+                const deductionsTbody = document.getElementById('modalDeductionsBody');
+                let deductionsHtml = '';
+
+                if (Array.isArray(p.deductions_breakdown) && p.deductions_breakdown.length > 0) {
+                    p.deductions_breakdown.forEach(item => {
+                        deductionsHtml += `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 6px 4px; color: #475569;">${item.label || 'Deduction'}</td>
+                                <td style="padding: 6px 4px; text-align: right; color: #dc2626;">-${formatCurrency(item.amount)}</td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                if (parseFloat(p.half_day_deductions || 0) > 0) {
+                    deductionsHtml += `
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="padding: 6px 4px; color: #d97706; font-weight: 500;">Half-Day Deductions</td>
+                            <td style="padding: 6px 4px; text-align: right; color: #d97706;">-${formatCurrency(p.half_day_deductions)}</td>
+                        </tr>
+                    `;
+                }
+
+                if (parseFloat(p.absent_deductions || 0) > 0) {
+                    deductionsHtml += `
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="padding: 6px 4px; color: #dc2626; font-weight: 500;">Unpaid Absent Deductions</td>
+                            <td style="padding: 6px 4px; text-align: right; color: #dc2626;">-${formatCurrency(p.absent_deductions)}</td>
+                        </tr>
+                    `;
+                }
+
+                if (!deductionsHtml) {
+                    deductionsHtml = '<tr><td colspan="2" style="padding: 8px 4px; color: #94a3b8; font-style: italic;">No deductions applied</td></tr>';
+                }
+
+                deductionsTbody.innerHTML = deductionsHtml;
+                document.getElementById('modalTotalDeductions').textContent = '-' + formatCurrency(p.deductions_total);
+
+                // Net Pay & Download Link
+                document.getElementById('modalNetPay').textContent = formatCurrency(p.net_salary);
+                const downloadBtn = document.getElementById('modalDownloadBtn');
+                downloadBtn.href = `${API.getBaseUrl()}/payroll/${p.id}/download?token=${API.getToken()}`;
+
+                openModal('viewPayslipModal');
+            } catch (e) {
+                console.error('Failed to load payslip modal', e);
+                showToast('Payslip is not available yet.', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

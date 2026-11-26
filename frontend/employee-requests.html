@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Helpdesk Requests - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Helpdesk & Support Requests</h1>
+                    <p>Submit IT, HR, or asset requests and track resolution progress.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openNewTicketModal()">+ Raise New Ticket</button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Status Metrics -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Open Tickets</h3>
+                            <div class="metric-value" id="countOpen">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">⏳</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>In-Progress</h3>
+                            <div class="metric-value" id="countInProgress">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">🛠️</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Resolved</h3>
+                            <div class="metric-value" id="countResolved">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">✅</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Total Submitted</h3>
+                            <div class="metric-value" id="countTotal">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-sky">🎫</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>My Helpdesk Ticket History</h2>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="empTicketsTable">
+                            <thead>
+                                <tr>
+                                    <th>Ticket #</th>
+                                    <th>Subject & Description</th>
+                                    <th>Category</th>
+                                    <th>Status</th>
+                                    <th>Created On</th>
+                                    <th>Resolution Details</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">Loading your tickets...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- New Ticket Modal -->
+    <div class="modal-overlay" id="newTicketModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Raise Helpdesk Request</h3>
+                <button class="modal-close-btn" onclick="closeModal('newTicketModal')">&times;</button>
+            </div>
+            <form onsubmit="handleCreateTicket(event)">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Category *</label>
+                        <select id="ticketType" class="form-control" required>
+                            <option value="it">IT Support / Technical Issue</option>
+                            <option value="hr">HR Inquiry / Document Request</option>
+                            <option value="asset">Hardware / Asset Upgrade</option>
+                            <option value="other">Other General Request</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Subject *</label>
+                        <input type="text" id="ticketSubject" class="form-control" placeholder="e.g. Need VPN configuration assistance" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Detailed Description *</label>
+                        <textarea id="ticketDesc" class="form-control" placeholder="Describe the issue or requirement in detail..." required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('newTicketModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="submitTicketBtn">Submit Ticket</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireEmployee();
+            Auth.renderLayout('requests');
+            loadMyTickets();
+
+            // Real-time automatic updates
+            window.addEventListener('easyems:ticket', () => {
+                loadMyTickets();
+            });
+        });
+
+        async function loadMyTickets() {
+            const res = await API.get('/requests/me');
+            const tbody = document.querySelector('#empTicketsTable tbody');
+
+            if (res.success && res.data) {
+                const requests = Array.isArray(res.data.requests) ? res.data.requests : extractArray(res, 'requests');
+                const counts = res.data.counts || {};
+
+                document.getElementById('countOpen').textContent = counts.open || 0;
+                document.getElementById('countInProgress').textContent = counts.in_progress || 0;
+                document.getElementById('countResolved').textContent = counts.resolved || 0;
+                document.getElementById('countTotal').textContent = counts.total || requests.length || 0;
+
+                if (!requests || requests.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No support tickets raised yet.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = requests.map(t => `
+                    <tr>
+                        <td><strong>#${t.id}</strong></td>
+                        <td>
+                            <strong>${t.subject}</strong><br>
+                            <small style="color: #64748b;">${t.description}</small>
+                        </td>
+                        <td><span class="badge badge-policy">${t.type}</span></td>
+                        <td><span class="badge badge-${t.status}">${t.status}</span></td>
+                        <td>${formatDate(t.created_at)}</td>
+                        <td style="max-width: 240px; font-size: 13px;">
+                            ${t.resolution_note ? `
+                                <div style="color:#065f46; background:var(--success-light); padding:6px 10px; border-radius:6px;">
+                                    <strong>Resolver:</strong> ${t.resolution_note}
+                                </div>
+                            ` : '<span style="color:#94a3b8;">Pending review</span>'}
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function openNewTicketModal() {
+            document.getElementById('ticketSubject').value = '';
+            document.getElementById('ticketDesc').value = '';
+            openModal('newTicketModal');
+        }
+
+        async function handleCreateTicket(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submitTicketBtn');
+            btn.disabled = true;
+            btn.textContent = 'Submitting...';
+
+            const payload = {
+                type: document.getElementById('ticketType').value,
+                subject: document.getElementById('ticketSubject').value.trim(),
+                description: document.getElementById('ticketDesc').value.trim(),
+            };
+
+            const res = await API.post('/requests', payload);
+            btn.disabled = false;
+            btn.textContent = 'Submit Ticket';
+
+            if (!res.success) {
+                showToast(res.message || 'Submission failed', 'error');
+                return;
+            }
+
+            closeModal('newTicketModal');
+            showToast('Helpdesk ticket submitted! Admins have been notified.', 'success');
+            loadMyTickets();
+        }
+    </script>
+</body>
+</html>

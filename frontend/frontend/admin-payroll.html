@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll Management - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Monthly Payroll Operations</h1>
+                    <p>Execute payroll runs, publish compensation statements, and generate PDF payslips.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openRunPayrollModal()">⚡ Run Monthly Payroll</button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Payroll Overview Summary Cards -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Total Payroll Cost</h3>
+                            <div class="metric-value" id="totalPayrollSum">$0.00</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">💰</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Draft Records</h3>
+                            <div class="metric-value" id="draftPayrollCount">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">📝</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Published Payslips</h3>
+                            <div class="metric-value" id="publishedPayrollCount">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">📄</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 14px;">
+                        <div style="display: flex; gap: 12px; align-items: center;">
+                            <label style="font-weight: 600; font-size: 13px;">Period:</label>
+                            <select id="monthFilter" class="form-control" style="width: 140px;" onchange="loadPayroll()">
+                                <option value="1">January</option>
+                                <option value="2">February</option>
+                                <option value="3">March</option>
+                                <option value="4">April</option>
+                                <option value="5">May</option>
+                                <option value="6">June</option>
+                                <option value="7">July</option>
+                                <option value="8">August</option>
+                                <option value="9">September</option>
+                                <option value="10">October</option>
+                                <option value="11">November</option>
+                                <option value="12">December</option>
+                            </select>
+                            <input type="number" id="yearFilter" class="form-control" style="width: 100px;" value="2026" onchange="loadPayroll()">
+                            <select id="statusFilter" class="form-control" style="width: 140px;" onchange="loadPayroll()">
+                                <option value="">All Statuses</option>
+                                <option value="draft">Draft</option>
+                                <option value="published">Published</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="payrollTable">
+                            <thead>
+                                <tr>
+                                    <th>Employee</th>
+                                    <th>Department</th>
+                                    <th>Basic</th>
+                                    <th>Allowances</th>
+                                    <th>Deductions</th>
+                                    <th>Net Salary</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">Loading payroll records...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Run Payroll Batch Modal -->
+    <div class="modal-overlay" id="runPayrollModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Run Monthly Payroll Batch</h3>
+                <button class="modal-close-btn" onclick="closeModal('runPayrollModal')">&times;</button>
+            </div>
+            <form onsubmit="handleRunPayroll(event)">
+                <div class="modal-body">
+                    <p style="margin-bottom: 16px; font-size: 14px; color: var(--text-muted);">
+                        This will automatically calculate basic salaries, allowances, and deductions for all active employees from their current salary structures.
+                    </p>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Month *</label>
+                            <select id="runMonth" class="form-control" required>
+                                <option value="1">1 - January</option>
+                                <option value="2">2 - February</option>
+                                <option value="3">3 - March</option>
+                                <option value="4">4 - April</option>
+                                <option value="5">5 - May</option>
+                                <option value="6">6 - June</option>
+                                <option value="7">7 - July</option>
+                                <option value="8">8 - August</option>
+                                <option value="9">9 - September</option>
+                                <option value="10">10 - October</option>
+                                <option value="11">11 - November</option>
+                                <option value="12">12 - December</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Year *</label>
+                            <input type="number" id="runYear" class="form-control" value="2026" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('runPayrollModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="runBatchBtn">Execute Payroll Run</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('payroll');
+
+            const currentMonth = new Date().getMonth() + 1;
+            const currentYear = new Date().getFullYear();
+            document.getElementById('monthFilter').value = currentMonth;
+            document.getElementById('yearFilter').value = currentYear;
+            document.getElementById('runMonth').value = currentMonth;
+            document.getElementById('runYear').value = currentYear;
+
+            loadPayroll();
+        });
+
+        async function loadPayroll() {
+            const month = document.getElementById('monthFilter').value;
+            const year = document.getElementById('yearFilter').value;
+            const status = document.getElementById('statusFilter').value;
+
+            const res = await API.get('/payroll', { month, year, status });
+            const tbody = document.querySelector('#payrollTable tbody');
+
+            if (res.success && Array.isArray(res.data)) {
+                let totalSum = 0;
+                let drafts = 0;
+                let published = 0;
+
+                res.data.forEach(p => {
+                    totalSum += parseFloat(p.net_pay || 0);
+                    if (p.status === 'draft') drafts++;
+                    if (p.status === 'published') published++;
+                });
+
+                document.getElementById('totalPayrollSum').textContent = formatCurrency(totalSum);
+                document.getElementById('draftPayrollCount').textContent = drafts;
+                document.getElementById('publishedPayrollCount').textContent = published;
+
+                if (res.data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">No payroll records generated for this period. Click "Run Monthly Payroll" to start.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = res.data.map(p => `
+                    <tr>
+                        <td><strong>${p.employee_name}</strong><br><small style="color:#64748b;">${p.employee_email}</small></td>
+                        <td>${p.department_name || 'General'}</td>
+                        <td>${formatCurrency(p.basic)}</td>
+                        <td style="color:#10b981;">+${formatCurrency(p.allowances)}</td>
+                        <td style="color:#ef4444;">-${formatCurrency(p.deductions)}</td>
+                        <td><strong>${formatCurrency(p.net_pay)}</strong></td>
+                        <td><span class="badge badge-${p.status}">${p.status}</span></td>
+                        <td>
+                            <div style="display: flex; gap: 6px;">
+                                ${p.status === 'draft' ? `
+                                    <button class="btn btn-sm btn-success" onclick="publishPayslip(${p.id})">Publish & Generate PDF</button>
+                                ` : `
+                                    <button class="btn btn-sm btn-primary" onclick="downloadPayslip(${p.id})">Download PDF</button>
+                                `}
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function openRunPayrollModal() {
+            openModal('runPayrollModal');
+        }
+
+        async function handleRunPayroll(e) {
+            e.preventDefault();
+            const btn = document.getElementById('runBatchBtn');
+            btn.disabled = true;
+            btn.textContent = 'Calculating Payroll...';
+
+            const payload = {
+                month: parseInt(document.getElementById('runMonth').value, 10),
+                year: parseInt(document.getElementById('runYear').value, 10),
+            };
+
+            const res = await API.post('/payroll/run', payload);
+            btn.disabled = false;
+            btn.textContent = 'Execute Payroll Run';
+
+            if (!res.success) {
+                showToast(res.message || 'Payroll run failed', 'error');
+                return;
+            }
+
+            closeModal('runPayrollModal');
+            showToast('Monthly payroll drafted successfully!', 'success');
+            document.getElementById('monthFilter').value = payload.month;
+            document.getElementById('yearFilter').value = payload.year;
+            loadPayroll();
+        }
+
+        async function publishPayslip(id) {
+            const res = await API.patch(`/payroll/${id}/publish`, {});
+            if (res.success) {
+                showToast('Payslip published and PDF generated!', 'success');
+                loadPayroll();
+            } else {
+                showToast(res.message || 'Publish failed', 'error');
+            }
+        }
+
+        function downloadPayslip(id) {
+            const token = API.getToken();
+            const baseUrl = API.getBaseUrl();
+            window.open(`${baseUrl}/payroll/${id}/download?token=${token}`, '_blank');
+        }
+    </script>
+</body>
+</html>

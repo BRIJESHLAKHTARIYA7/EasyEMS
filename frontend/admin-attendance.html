@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Oversight - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Time & Attendance Oversight</h1>
+                    <p>Dynamic effective work duration tracking, configurable half-day policies, and real-time attendance logs.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-sm btn-secondary" onclick="openPolicyModal()" style="display: flex; align-items: center; gap: 6px;">
+                        ⚙️ Attendance Policy
+                    </button>
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header">
+                            <h3>Notifications</h3>
+                            <button onclick="Auth.markAllNotificationsRead()" class="btn btn-sm btn-secondary" style="font-size: 11px;">Mark all read</button>
+                        </div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Metrics Strip -->
+                <div class="metrics-grid" style="margin-bottom: 20px;">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Total Logs</h3>
+                            <div class="metric-value" id="statTotalLogs">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-blue">⏱️</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Full Day / Present</h3>
+                            <div class="metric-value" id="statPresentLogs">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">✅</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Half-Day Logs</h3>
+                            <div class="metric-value" id="statHalfDayLogs">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">🌓</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Absent / Leave</h3>
+                            <div class="metric-value" id="statAbsentLogs">0</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-rose">❌</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Overtime Hours</h3>
+                            <div class="metric-value num-font" id="statOvertimeLogs">0.0h</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">🔥</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center;">
+                        <div style="display: flex; gap: 10px; flex: 1; min-width: 320px; align-items: center; flex-wrap: wrap;">
+                            <input type="date" id="dateFilter" class="form-control" style="max-width: 160px;" onchange="loadAttendance()">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="setTodayDate()">Today</button>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="clearDateFilter()">All Dates</button>
+                            
+                            <select id="deptFilter" class="form-control" style="max-width: 180px;" onchange="loadAttendance()">
+                                <option value="">All Departments</option>
+                            </select>
+                            
+                            <select id="statusFilter" class="form-control" style="max-width: 150px;" onchange="loadAttendance()">
+                                <option value="">All Statuses</option>
+                                <option value="present">Present (Full Day)</option>
+                                <option value="half-day">Half-Day</option>
+                                <option value="weekend">Weekend / OFF</option>
+                                <option value="absent">Absent / Insufficient</option>
+                                <option value="leave">On Leave</option>
+                            </select>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="loadAttendance()">🔄 Refresh Logs</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="attendanceTable">
+                            <thead>
+                                <tr>
+                                    <th>Employee</th>
+                                    <th>Date</th>
+                                    <th>Check In</th>
+                                    <th>Check Out</th>
+                                    <th>Presence</th>
+                                    <th>Effective Work</th>
+                                    <th>Late By</th>
+                                    <th>Early By</th>
+                                    <th>Overtime</th>
+                                    <th>Status</th>
+                                    <th>Reason / Details</th>
+                                    <th style="text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="12" style="text-align: center; color: #94a3b8; padding: 28px;">Loading attendance logs...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Attendance Policy Configuration Modal -->
+    <div class="modal-overlay" id="policyModal">
+        <div class="modal-card" style="max-width: 600px;">
+            <div class="modal-header">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 20px;">⚙️</span>
+                    <h3>Attendance & Working Hours Policy</h3>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closeModal('policyModal')">&times;</button>
+            </div>
+            <form onsubmit="handleSavePolicy(event)">
+                <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
+                    <p style="font-size: 13px; color: #64748b; margin-bottom: 4px;">
+                        Configure scheduled shifts, break deductions, grace periods, and half-day calculation thresholds.
+                    </p>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Work Start Time *</label>
+                            <input type="time" id="policyStartTime" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 09:00 AM</small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Work End Time *</label>
+                            <input type="time" id="policyEndTime" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 06:00 PM</small>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Full Day Req (Hours) *</label>
+                            <input type="number" step="0.5" min="1" max="24" id="policyFullDayHours" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 8.0 hrs</small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Half Day Min (Hours) *</label>
+                            <input type="number" step="0.5" min="1" max="24" id="policyHalfDayHours" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 4.0 hrs</small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Break Time (Minutes) *</label>
+                            <input type="number" step="5" min="0" max="180" id="policyBreakMin" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 60 min (1 hr)</small>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Late Arrival Grace (Minutes)</label>
+                            <input type="number" min="0" max="120" id="policyLateGrace" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 15 mins</small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Early Checkout Grace (Minutes)</label>
+                            <input type="number" min="0" max="120" id="policyEarlyGrace" class="form-control" required>
+                            <small style="color: #64748b; font-size: 11px;">Default: 15 mins</small>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Saturday Working Schedule</label>
+                            <select id="policySaturdayWorking" class="form-control">
+                                <option value="0">Weekend / OFF (Default)</option>
+                                <option value="1">Working Day</option>
+                            </select>
+                            <small style="color: #64748b; font-size: 11px;">Weekend days are not deducted as absent</small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Sunday Working Schedule</label>
+                            <select id="policySundayWorking" class="form-control">
+                                <option value="0">Weekend / OFF (Default)</option>
+                                <option value="1">Working Day</option>
+                            </select>
+                            <small style="color: #64748b; font-size: 11px;">Weekend days are not deducted as absent</small>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Half-Day Payroll Deduction Rate</label>
+                            <select id="policyDeductionRate" class="form-control">
+                                <option value="0.50">50% of daily rate (0.5 × daily pay)</option>
+                                <option value="0.25">25% of daily rate (0.25 × daily pay)</option>
+                                <option value="0.75">75% of daily rate (0.75 × daily pay)</option>
+                                <option value="1.00">100% of daily rate (Full day deduction)</option>
+                                <option value="0.00">0% (No salary deduction)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Calculate Overtime</label>
+                            <select id="policyOvertimeEnabled" class="form-control">
+                                <option value="1">Enabled (Track hours beyond office end time)</option>
+                                <option value="0">Disabled (Ignore overtime)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Overtime Pay Rate Multiplier</label>
+                        <input type="number" step="0.1" min="1.0" max="3.0" id="policyOvertimeMultiplier" class="form-control" value="1.0" required>
+                        <small style="color: #64748b; font-size: 11px;">1.0 = 1x Standard Hourly Rate, 1.5 = 1.5x Overtime Rate</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('policyModal')">Cancel</button>
+                    <button type="submit" id="btnSavePolicy" class="btn btn-primary">Save Policy Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Manual Correction Modal -->
+    <div class="modal-overlay" id="correctionModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Manual Attendance Correction</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('correctionModal')">&times;</button>
+            </div>
+            <form onsubmit="handleSaveCorrection(event)">
+                <input type="hidden" id="correctId">
+                <div class="modal-body">
+                    <p style="margin-bottom: 14px; font-size: 14px;">Correcting record for <strong id="correctEmpName">-</strong> (<span id="correctDate">-</span>):</p>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Status *</label>
+                        <select id="correctStatus" class="form-control" required>
+                            <option value="present">Present (Full Day)</option>
+                            <option value="half-day">Half-Day</option>
+                            <option value="absent">Absent / Insufficient Hours</option>
+                            <option value="leave">On Leave</option>
+                        </select>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Check-In Time</label>
+                            <input type="datetime-local" id="correctCheckIn" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Check-Out Time</label>
+                            <input type="datetime-local" id="correctCheckOut" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Correction Reason / Indicator Note</label>
+                        <textarea id="correctNote" class="form-control" placeholder="Explain the reason for adjustment (e.g. approved early checkout, biometric sync fix)..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('correctionModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Apply Correction</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('attendance');
+
+            setTodayDate();
+            await loadDepartments();
+            await loadAttendance();
+
+            // Real-time auto-updater for attendance events
+            window.addEventListener('easyems:attendance', () => {
+                loadAttendance();
+            });
+            window.addEventListener('easyems:policy:updated', () => {
+                loadAttendance();
+            });
+        });
+
+        function getTodayString() {
+            const today = new Date();
+            const y = today.getFullYear();
+            const m = String(today.getMonth() + 1).padStart(2, '0');
+            const d = String(today.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function setTodayDate() {
+            document.getElementById('dateFilter').value = getTodayString();
+            loadAttendance();
+        }
+
+        function clearDateFilter() {
+            document.getElementById('dateFilter').value = '';
+            loadAttendance();
+        }
+
+        async function loadDepartments() {
+            try {
+                const res = await API.get('/departments');
+                const depts = extractArray(res, 'departments');
+                const select = document.getElementById('deptFilter');
+                depts.forEach(d => {
+                    select.add(new Option(d.name, d.id));
+                });
+            } catch (e) {
+                console.error('Failed to load departments', e);
+            }
+        }
+
+        async function loadAttendance() {
+            const date = document.getElementById('dateFilter').value;
+            const department_id = document.getElementById('deptFilter').value;
+            const status = document.getElementById('statusFilter').value;
+            const tbody = document.querySelector('#attendanceTable tbody');
+
+            const params = {};
+            if (date) params.date = date;
+            if (department_id) params.department_id = department_id;
+            if (status) params.status = status;
+
+            try {
+                const res = await API.get('/attendance', params);
+                const records = extractArray(res, 'attendance');
+
+                let presentCount = 0;
+                let halfDayCount = 0;
+                let absentCount = 0;
+                let totalOvertime = 0.0;
+
+                records.forEach(r => {
+                    const st = (r.status || '').toLowerCase();
+                    if (st === 'present') presentCount++;
+                    else if (st === 'half-day') halfDayCount++;
+                    else if (st === 'absent' || st === 'leave') absentCount++;
+                    totalOvertime += parseFloat(r.overtime_hours || 0);
+                });
+
+                document.getElementById('statTotalLogs').textContent = records.length;
+                document.getElementById('statPresentLogs').textContent = presentCount;
+                document.getElementById('statHalfDayLogs').textContent = halfDayCount;
+                document.getElementById('statAbsentLogs').textContent = absentCount;
+                document.getElementById('statOvertimeLogs').textContent = totalOvertime > 0 ? `${totalOvertime.toFixed(1)}h` : '0.0h';
+
+                if (!records || records.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="12" style="text-align: center; color: #94a3b8; padding: 28px;">
+                        No attendance records found ${date ? 'for ' + formatDate(date) : 'for current filters'}.<br>
+                        <button type="button" class="btn btn-sm btn-secondary" style="margin-top: 10px;" onclick="clearDateFilter()">View All Records</button>
+                    </td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = records.map(a => {
+                    const statusStr = (a.status || 'present').toLowerCase();
+                    let badgeClass = 'badge-approved';
+                    let statusLabel = '✅ Full Day';
+
+                    if (statusStr === 'weekend') {
+                        badgeClass = 'badge-pending';
+                        statusLabel = '🏖️ Weekend / OFF';
+                    } else if (statusStr === 'half-day') {
+                        badgeClass = 'badge-amber';
+                        statusLabel = '🌓 Half Day';
+                    } else if (statusStr === 'absent') {
+                        badgeClass = 'badge-rejected';
+                        statusLabel = '❌ Absent';
+                    } else if (statusStr === 'leave') {
+                        badgeClass = 'badge-pending';
+                        statusLabel = '🌴 On Leave';
+                    } else {
+                        // Present
+                        if (parseFloat(a.overtime_hours || 0) > 0) {
+                            badgeClass = 'badge-approved';
+                            statusLabel = `✅ Full Day + ${a.overtime_hours}h Overtime`;
+                        } else if (parseInt(a.late_minutes || 0, 10) > 15) {
+                            badgeClass = 'badge-amber';
+                            statusLabel = '⚠️ Late Check-In';
+                        } else {
+                            badgeClass = 'badge-approved';
+                            statusLabel = '✅ Full Day';
+                        }
+                    }
+
+                    // Format Times
+                    const inTimeStr = a.check_in ? (a.check_in.split(' ')[1] ? formatTimeStr(a.check_in) : a.check_in) : '<span style="color:#94a3b8;">-</span>';
+                    const outTimeStr = a.check_out ? (a.check_out.split(' ')[1] ? formatTimeStr(a.check_out) : a.check_out) : '<span style="color:#94a3b8;">-</span>';
+
+                    // Durations
+                    const presenceStr = a.total_hours > 0 ? `${formatHoursToHM(a.total_hours)}` : '-';
+                    const effectiveStr = a.effective_hours > 0 ? `<strong>${formatHoursToHM(a.effective_hours)}</strong>` : '-';
+                    
+                    // Late status
+                    let lateStr = '<span style="color:#10b981; font-size:12px;">On Time</span>';
+                    if (a.late_minutes > 15) {
+                        lateStr = `<span style="color:#ef4444; font-weight:600; font-size:12px;">${formatMinutesToHM(a.late_minutes)} late</span>`;
+                    } else if (a.late_minutes > 0) {
+                        lateStr = `<span style="color:#64748b; font-size:12px;">${a.late_minutes}m (grace)</span>`;
+                    } else if (statusStr === 'weekend' || statusStr === 'leave' || statusStr === 'absent') {
+                        lateStr = '<span style="color:#94a3b8;">-</span>';
+                    }
+
+                    // Early status
+                    let earlyStr = '<span style="color:#94a3b8;">-</span>';
+                    if (a.early_checkout_minutes > 15) {
+                        earlyStr = `<span style="color:#d97706; font-weight:600; font-size:12px;">${formatMinutesToHM(a.early_checkout_minutes)} early</span>`;
+                    } else if (a.early_checkout_minutes > 0) {
+                        earlyStr = `<span style="color:#64748b; font-size:12px;">${a.early_checkout_minutes}m (grace)</span>`;
+                    }
+
+                    // Overtime
+                    const otStr = parseFloat(a.overtime_hours || 0) > 0 ? `<span style="color:#4f46e5; font-weight:700;">+${a.overtime_hours}h</span>` : '<span style="color:#94a3b8;">-</span>';
+
+                    return `
+                        <tr>
+                            <td>
+                                <div class="emp-cell">
+                                    <div class="emp-avatar-sm">${(a.employee_name || 'U').substring(0, 2).toUpperCase()}</div>
+                                    <div class="emp-details">
+                                        <span class="emp-name">${a.employee_name || 'Staff'}</span>
+                                        <span class="emp-email">${a.employee_email || ''}</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>${formatDate(a.date)}</td>
+                            <td>${inTimeStr}</td>
+                            <td>${outTimeStr}</td>
+                            <td>${presenceStr}</td>
+                            <td>${effectiveStr}</td>
+                            <td>${lateStr}</td>
+                            <td>${earlyStr}</td>
+                            <td>${otStr}</td>
+                            <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
+                            <td><small style="color: #475569; font-weight:500;">${a.reason || (a.note || '-')}</small></td>
+                            <td style="text-align: right;">
+                                <button class="btn btn-sm btn-secondary" onclick="openCorrectionModal(${a.id}, '${(a.employee_name || '').replace(/'/g, "\\'")}', '${a.date}', '${a.status}', '${a.check_in || ''}', '${a.check_out || ''}', '${(a.note || a.reason || '').replace(/'/g, "\\'")}')">
+                                    ✏️ Correct
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error(err);
+                tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: #ef4444; padding: 24px;">Failed to load attendance logs. Please check server connection.</td></tr>';
+            }
+        }
+
+        function formatTimeStr(dtStr) {
+            try {
+                const parts = dtStr.split(' ');
+                const timeParts = (parts[1] || '').split(':');
+                let h = parseInt(timeParts[0], 10);
+                const m = timeParts[1] || '00';
+                const ampm = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                return `${h}:${m} ${ampm}`;
+            } catch (e) {
+                return dtStr;
+            }
+        }
+
+        function formatHoursToHM(hrs) {
+            const h = Math.floor(hrs);
+            const m = Math.round((hrs - h) * 60);
+            return m > 0 ? `${h}h ${m}m` : `${h}h`;
+        }
+
+        function formatMinutesToHM(mins) {
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+        }
+
+        async function openPolicyModal() {
+            try {
+                const res = await API.get('/attendance/policy');
+                if (res.success && res.data && res.data.policy) {
+                    const p = res.data.policy;
+                    document.getElementById('policyStartTime').value = (p.work_start_time || '09:00:00').substring(0, 5);
+                    document.getElementById('policyEndTime').value = (p.work_end_time || '18:00:00').substring(0, 5);
+                    document.getElementById('policyFullDayHours').value = p.full_day_hours || 8.0;
+                    document.getElementById('policyHalfDayHours').value = p.half_day_hours || 4.0;
+                    document.getElementById('policyBreakMin').value = p.break_duration_minutes || 60;
+                    document.getElementById('policyLateGrace').value = p.late_grace_minutes || 15;
+                    document.getElementById('policyEarlyGrace').value = p.early_checkout_grace_minutes || 15;
+                    document.getElementById('policySaturdayWorking').value = p.saturday_working ? '1' : '0';
+                    document.getElementById('policySundayWorking').value = p.sunday_working ? '1' : '0';
+                    document.getElementById('policyDeductionRate').value = Number(p.half_day_deduction_rate || 0.50).toFixed(2);
+                    document.getElementById('policyOvertimeEnabled').value = p.enable_overtime ? '1' : '0';
+                    document.getElementById('policyOvertimeMultiplier').value = p.overtime_rate_multiplier || 1.0;
+                }
+            } catch (e) {
+                console.error(e);
+            }
+            openModal('policyModal');
+        }
+
+        async function handleSavePolicy(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSavePolicy');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+
+            const payload = {
+                work_start_time: document.getElementById('policyStartTime').value,
+                work_end_time: document.getElementById('policyEndTime').value,
+                full_day_hours: parseFloat(document.getElementById('policyFullDayHours').value),
+                half_day_hours: parseFloat(document.getElementById('policyHalfDayHours').value),
+                break_duration_minutes: parseInt(document.getElementById('policyBreakMin').value, 10),
+                late_grace_minutes: parseInt(document.getElementById('policyLateGrace').value, 10),
+                early_checkout_grace_minutes: parseInt(document.getElementById('policyEarlyGrace').value, 10),
+                saturday_working: parseInt(document.getElementById('policySaturdayWorking').value, 10),
+                sunday_working: parseInt(document.getElementById('policySundayWorking').value, 10),
+                half_day_deduction_rate: parseFloat(document.getElementById('policyDeductionRate').value),
+                enable_overtime: parseInt(document.getElementById('policyOvertimeEnabled').value, 10),
+                overtime_rate_multiplier: parseFloat(document.getElementById('policyOvertimeMultiplier').value),
+            };
+
+            try {
+                const res = await API.request('/attendance/policy', {
+                    method: 'PUT',
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.success) {
+                    closeModal('policyModal');
+                    showToast('Attendance policy rules saved successfully!', 'success');
+                    loadAttendance();
+                } else {
+                    showToast(res.message || 'Failed to save policy', 'error');
+                }
+            } catch (err) {
+                showToast('Failed to save policy settings', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Save Policy Settings';
+            }
+        }
+
+        function openCorrectionModal(id, name, date, status, checkIn, checkOut, note) {
+            document.getElementById('correctId').value = id;
+            document.getElementById('correctEmpName').textContent = name;
+            document.getElementById('correctDate').textContent = formatDate(date);
+            document.getElementById('correctStatus').value = status;
+            document.getElementById('correctCheckIn').value = checkIn ? checkIn.replace(' ', 'T').substring(0, 16) : '';
+            document.getElementById('correctCheckOut').value = checkOut ? checkOut.replace(' ', 'T').substring(0, 16) : '';
+            document.getElementById('correctNote').value = note || '';
+            openModal('correctionModal');
+        }
+
+        async function handleSaveCorrection(e) {
+            e.preventDefault();
+            const id = document.getElementById('correctId').value;
+            const payload = {
+                status: document.getElementById('correctStatus').value,
+                check_in: document.getElementById('correctCheckIn').value ? document.getElementById('correctCheckIn').value.replace('T', ' ') + ':00' : null,
+                check_out: document.getElementById('correctCheckOut').value ? document.getElementById('correctCheckOut').value.replace('T', ' ') + ':00' : null,
+                note: document.getElementById('correctNote').value.trim() || null,
+            };
+
+            const res = await API.patch(`/attendance/${id}`, payload);
+            if (!res.success) {
+                showToast(res.message || 'Correction failed', 'error');
+                return;
+            }
+
+            closeModal('correctionModal');
+            showToast('Attendance timecard corrected successfully!', 'success');
+            loadAttendance();
+        }
+    </script>
+</body>
+</html>

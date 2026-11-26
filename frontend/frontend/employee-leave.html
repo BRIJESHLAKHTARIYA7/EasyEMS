@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Leaves - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Leave Applications & Quota Balances</h1>
+                    <p>Apply for paid time-off, check remaining annual quotas, and track request approvals.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Quota Balances Grid -->
+                <div class="metrics-grid" id="quotaCardsGrid">
+                    <!-- Dynamic quota cards injected here -->
+                </div>
+
+                <!-- Two Column Layout: Apply Form & History Table -->
+                <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 24px;">
+                    <!-- Apply Form -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Apply for Leave</h2>
+                        </div>
+                        <div class="card-body">
+                            <form onsubmit="handleApplyLeave(event)">
+                                <div class="form-group">
+                                    <label class="form-label">Leave Type *</label>
+                                    <select id="applyType" class="form-control" required></select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Start Date *</label>
+                                    <input type="date" id="applyStartDate" class="form-control" onchange="calculateDays()" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">End Date *</label>
+                                    <input type="date" id="applyEndDate" class="form-control" onchange="calculateDays()" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Calculated Duration</label>
+                                    <div style="font-weight: 700; color: var(--primary); font-size: 15px;" id="calculatedDaysDisplay">1 day(s)</div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Reason for Leave *</label>
+                                    <textarea id="applyReason" class="form-control" placeholder="Provide reason or emergency details..." required></textarea>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary btn-block" id="applyBtn">
+                                    Submit Application
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Leave History Table -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>My Leave History</h2>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="empLeaveTable">
+                                <thead>
+                                    <tr>
+                                        <th>Leave Type</th>
+                                        <th>Period</th>
+                                        <th>Duration</th>
+                                        <th>Reason</th>
+                                        <th>Status</th>
+                                        <th>Admin Note</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">Loading leave history...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireEmployee();
+            Auth.renderLayout('leave');
+
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('applyStartDate').value = today;
+            document.getElementById('applyEndDate').value = today;
+
+            await loadLeaveTypes();
+            loadMyLeaves();
+        });
+
+        function calculateDays() {
+            const start = new Date(document.getElementById('applyStartDate').value);
+            const end = new Date(document.getElementById('applyEndDate').value);
+            if (end >= start) {
+                const diffTime = Math.abs(end - start);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                document.getElementById('calculatedDaysDisplay').textContent = `${diffDays} day(s)`;
+            } else {
+                document.getElementById('calculatedDaysDisplay').textContent = `Invalid range`;
+            }
+        }
+
+        async function loadLeaveTypes() {
+            const res = await API.get('/leaves/types');
+            if (res.success && Array.isArray(res.data)) {
+                const select = document.getElementById('applyType');
+                select.innerHTML = '';
+                res.data.forEach(t => {
+                    select.add(new Option(`${t.name} (Quota: ${t.annual_quota}d)`, t.id));
+                });
+            }
+        }
+
+        async function loadMyLeaves() {
+            const res = await API.get('/leaves/me');
+            if (res.success && res.data) {
+                const { balances, requests } = res.data;
+
+                // Render Quota Cards
+                const quotaGrid = document.getElementById('quotaCardsGrid');
+                if (balances && balances.length > 0) {
+                    quotaGrid.innerHTML = balances.map(b => `
+                        <div class="metric-card">
+                            <div class="metric-info">
+                                <h3>${b.leave_type_name}</h3>
+                                <div class="metric-value">${b.remaining_days} <small style="font-size: 14px; font-weight: 500; color: #64748b;">/ ${b.allocated_days} days</small></div>
+                                <div style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Used: ${b.used_days} days</div>
+                            </div>
+                            <div class="metric-icon-box metric-icon-emerald">🌴</div>
+                        </div>
+                    `).join('');
+                }
+
+                // Render History Table
+                const tbody = document.querySelector('#empLeaveTable tbody');
+                if (requests && requests.length > 0) {
+                    tbody.innerHTML = requests.map(r => `
+                        <tr>
+                            <td><span class="badge badge-leave">${r.leave_type_name}</span></td>
+                            <td>${formatDate(r.start_date)} - ${formatDate(r.end_date)}</td>
+                            <td><strong>${r.days_requested} day(s)</strong></td>
+                            <td style="font-size: 13px; color: #334155; max-width: 180px;">${r.reason}</td>
+                            <td><span class="badge badge-${r.status}">${r.status}</span></td>
+                            <td style="font-size: 12px; color: #64748b;">${r.admin_comment || '-'}</td>
+                        </tr>
+                    `).join('');
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No leave applications on file.</td></tr>';
+                }
+            }
+        }
+
+        async function handleApplyLeave(e) {
+            e.preventDefault();
+            const btn = document.getElementById('applyBtn');
+            btn.disabled = true;
+            btn.textContent = 'Submitting...';
+
+            const payload = {
+                leave_type_id: parseInt(document.getElementById('applyType').value, 10),
+                start_date: document.getElementById('applyStartDate').value,
+                end_date: document.getElementById('applyEndDate').value,
+                reason: document.getElementById('applyReason').value.trim(),
+            };
+
+            const res = await API.post('/leaves', payload);
+            btn.disabled = false;
+            btn.textContent = 'Submit Application';
+
+            if (!res.success) {
+                showToast(res.message || 'Application failed', 'error');
+                return;
+            }
+
+            document.getElementById('applyReason').value = '';
+            showToast('Leave application submitted successfully!', 'success');
+            loadMyLeaves();
+        }
+    </script>
+</body>
+</html>

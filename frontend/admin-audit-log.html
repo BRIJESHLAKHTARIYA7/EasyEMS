@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audit Logs - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Security & Audit Trail</h1>
+                    <p>Tamper-evident activity logs capturing state changes, administrative actions, and actor IPs.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 14px;">
+                        <div style="display: flex; gap: 12px; flex: 1; min-width: 320px;">
+                            <input type="text" id="actionFilter" class="form-control" placeholder="Filter by action (e.g. UPDATE_REQUEST)..." oninput="debounceLoad()">
+                            <input type="date" id="startDateFilter" class="form-control" style="max-width: 170px;" onchange="loadAuditLogs()">
+                            <input type="date" id="endDateFilter" class="form-control" style="max-width: 170px;" onchange="loadAuditLogs()">
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="auditTable">
+                            <thead>
+                                <tr>
+                                    <th>Timestamp</th>
+                                    <th>Actor</th>
+                                    <th>Action</th>
+                                    <th>Target Entity</th>
+                                    <th>Details</th>
+                                    <th>IP Address</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">Loading audit trail...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="card-body" style="border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                        <div style="font-size: 13px; color: var(--text-muted);" id="paginationInfo">Showing 0 logs</div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-sm btn-secondary" id="prevPageBtn" onclick="changePage(-1)">Previous</button>
+                            <button class="btn btn-sm btn-secondary" id="nextPageBtn" onclick="changePage(1)">Next</button>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        let currentPage = 1;
+        let totalPages = 1;
+        let debounceTimer;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('audit');
+            loadAuditLogs();
+        });
+
+        function debounceLoad() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                currentPage = 1;
+                loadAuditLogs();
+            }, 300);
+        }
+
+        function changePage(delta) {
+            const next = currentPage + delta;
+            if (next >= 1 && next <= totalPages) {
+                currentPage = next;
+                loadAuditLogs();
+            }
+        }
+
+        async function loadAuditLogs() {
+            const action = document.getElementById('actionFilter').value.trim();
+            const start_date = document.getElementById('startDateFilter').value;
+            const end_date = document.getElementById('endDateFilter').value;
+
+            const res = await API.get('/audit-logs', { action, start_date, end_date, page: currentPage, limit: 15 });
+            const tbody = document.querySelector('#auditTable tbody');
+
+            if (res.success && res.data) {
+                const logs = extractArray(res, 'logs');
+                const pag = res.data.pagination || { page: 1, total_pages: 1, total: logs.length };
+                totalPages = pag.total_pages || 1;
+
+                document.getElementById('paginationInfo').textContent = `Page ${pag.page || 1} of ${totalPages} (${pag.total || logs.length} total events)`;
+                document.getElementById('prevPageBtn').disabled = ((pag.page || 1) <= 1);
+                document.getElementById('nextPageBtn').disabled = ((pag.page || 1) >= totalPages);
+
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No audit logs match criteria.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = logs.map(l => `
+                    <tr>
+                        <td style="font-size: 12px; color: #64748b;">${formatDateTime(l.created_at)}</td>
+                        <td>
+                            <strong>${l.actor_name || 'System / CLI'}</strong><br>
+                            <small style="color: #64748b;">${l.actor_email || '-'}</small>
+                        </td>
+                        <td><span class="badge badge-hr">${l.action}</span></td>
+                        <td>
+                            ${l.target_table ? `<code>${l.target_table} #${l.target_id || ''}</code>` : '-'}
+                        </td>
+                        <td style="max-width: 300px; font-size: 13px; color: #334155;">
+                            ${l.details || '-'}
+                        </td>
+                        <td style="font-size: 12px; color: #64748b;">${l.ip_address || '-'}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+    </script>
+</body>
+</html>

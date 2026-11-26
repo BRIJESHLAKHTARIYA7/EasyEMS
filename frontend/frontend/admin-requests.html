@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Helpdesk Requests - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Support Tickets & Helpdesk</h1>
+                    <p>Track employee service requests, assign resolutions, and close support tickets.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 14px;">
+                        <div style="display: flex; gap: 12px; align-items: center;">
+                            <select id="statusFilter" class="form-control" style="width: 150px;" onchange="loadTickets()">
+                                <option value="">All Statuses</option>
+                                <option value="open" selected>Open</option>
+                                <option value="in-progress">In-Progress</option>
+                                <option value="resolved">Resolved</option>
+                                <option value="closed">Closed</option>
+                            </select>
+                            <select id="typeFilter" class="form-control" style="width: 140px;" onchange="loadTickets()">
+                                <option value="">All Categories</option>
+                                <option value="hr">HR</option>
+                                <option value="it">IT Support</option>
+                                <option value="asset">Asset / Gear</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="ticketsTable">
+                            <thead>
+                                <tr>
+                                    <th>Ticket #</th>
+                                    <th>Subject & Description</th>
+                                    <th>Category</th>
+                                    <th>Raised By</th>
+                                    <th>Status</th>
+                                    <th>Created On</th>
+                                    <th>Resolver Note</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">Loading helpdesk queue...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Resolve Modal -->
+    <div class="modal-overlay" id="resolveModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Update & Resolve Ticket</h3>
+                <button class="modal-close-btn" onclick="closeModal('resolveModal')">&times;</button>
+            </div>
+            <form onsubmit="handleResolveSubmit(event)">
+                <input type="hidden" id="resolveTicketId">
+                <div class="modal-body">
+                    <div style="background:#f8fafc; border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:16px;">
+                        <div style="font-size: 15px; font-weight: 700; margin-bottom: 4px;" id="resolveSubject">-</div>
+                        <div style="font-size: 13px; color: #475569;" id="resolveDesc">-</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Update Status *</label>
+                        <select id="resolveStatus" class="form-control" required>
+                            <option value="in-progress">In-Progress</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="closed">Closed</option>
+                            <option value="open">Re-Open</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Resolution Note for Employee</label>
+                        <textarea id="resolveNote" class="form-control" placeholder="Provide solution or update details..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('resolveModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Ticket Update</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('requests');
+            loadTickets();
+        });
+
+        async function loadTickets() {
+            const status = document.getElementById('statusFilter').value;
+            const type = document.getElementById('typeFilter').value;
+
+            const res = await API.get('/requests', { status, type });
+            const tbody = document.querySelector('#ticketsTable tbody');
+
+            if (res.success && Array.isArray(res.data)) {
+                if (res.data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">No support tickets in this queue.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = res.data.map(t => `
+                    <tr>
+                        <td><strong>#${t.id}</strong></td>
+                        <td>
+                            <strong>${t.subject}</strong><br>
+                            <small style="color: #64748b;">${t.description.substring(0, 60)}${t.description.length > 60 ? '...' : ''}</small>
+                        </td>
+                        <td><span class="badge badge-policy">${t.type}</span></td>
+                        <td><strong>${t.raised_by_name}</strong><br><small style="color:#64748b;">${t.department_name || 'General'}</small></td>
+                        <td><span class="badge badge-${t.status}">${t.status}</span></td>
+                        <td>${formatDate(t.created_at)}</td>
+                        <td style="max-width: 200px; font-size: 13px; color: #475569;">${t.resolution_note || '<span style="color:#94a3b8;">-</span>'}</td>
+                        <td>
+                            <button class="btn btn-sm btn-primary" onclick="openResolveModal(${t.id}, '${t.subject.replace(/'/g, "\\'")}', '${t.description.replace(/'/g, "\\'").replace(/\n/g, "\\n")}', '${t.status}', '${(t.resolution_note || '').replace(/'/g, "\\'")}')">Update</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function openResolveModal(id, subject, desc, status, note) {
+            document.getElementById('resolveTicketId').value = id;
+            document.getElementById('resolveSubject').textContent = subject;
+            document.getElementById('resolveDesc').textContent = desc;
+            document.getElementById('resolveStatus').value = (status === 'open' ? 'in-progress' : status);
+            document.getElementById('resolveNote').value = note || '';
+            openModal('resolveModal');
+        }
+
+        async function handleResolveSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('resolveTicketId').value;
+            const payload = {
+                status: document.getElementById('resolveStatus').value,
+                resolution_note: document.getElementById('resolveNote').value.trim() || null,
+            };
+
+            const res = await API.patch(`/requests/${id}`, payload);
+            if (!res.success) {
+                showToast(res.message || 'Update failed', 'error');
+                return;
+            }
+
+            closeModal('resolveModal');
+            showToast('Ticket updated and employee notified!', 'success');
+            loadTickets();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Workspace - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Employee Portal</h1>
+                    <p>Welcome back, <span id="welcomeEmpName">Employee</span>. Here is your daily summary.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Status & Quick Metrics -->
+                <div class="metrics-grid">
+                    <!-- Quick Check-in / Out Action Card -->
+                    <div class="metric-card" style="border-left: 4px solid var(--primary);">
+                        <div class="metric-info">
+                            <h3>Today's Attendance</h3>
+                            <div class="metric-value" style="font-size: 18px;" id="todayStatusBadge">Not Checked In</div>
+                            <div style="margin-top: 8px; display: flex; gap: 8px;">
+                                <button id="btnCheckIn" class="btn btn-sm btn-primary" onclick="doCheckIn()">⏱️ Clock In</button>
+                                <button id="btnCheckOut" class="btn btn-sm btn-secondary" onclick="doCheckOut()">🚪 Clock Out</button>
+                            </div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">🕒</div>
+                    </div>
+
+                    <!-- Leave Balance Card -->
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Available Leave Quota</h3>
+                            <div class="metric-value" id="leaveRemainingDays">- days</div>
+                            <a href="employee-leave.html" style="font-size: 12px; color: var(--primary); font-weight: 600; text-decoration: none;">Apply for Leave &rarr;</a>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">🌴</div>
+                    </div>
+
+                    <!-- Next Holiday Card -->
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Upcoming Holiday</h3>
+                            <div class="metric-value" style="font-size: 18px;" id="empNextHoliday">-</div>
+                            <span style="font-size: 12px; color: #64748b;" id="empNextHolidayDate">-</span>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">🎉</div>
+                    </div>
+
+                    <!-- Open Requests Card -->
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>My Open Tickets</h3>
+                            <div class="metric-value" id="myOpenTicketsCount">0</div>
+                            <a href="employee-requests.html" style="font-size: 12px; color: var(--primary); font-weight: 600; text-decoration: none;">View Support &rarr;</a>
+                        </div>
+                        <div class="metric-icon-box metric-icon-rose">🎫</div>
+                    </div>
+                </div>
+
+                <!-- Announcements Bulletin & Personal Quick Links -->
+                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+                    <div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Company Announcements</h2>
+                            </div>
+                            <div class="card-body" id="empAnnouncements">
+                                <div style="text-align: center; color: var(--text-muted); padding: 20px;">Loading bulletin board...</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Quick Actions</h2>
+                            </div>
+                            <div class="card-body" style="display: flex; flex-direction: column; gap: 10px;">
+                                <a href="employee-leave.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>🌴</span> Submit Leave Request
+                                </a>
+                                <a href="employee-payroll.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>📄</span> Download Latest Payslip
+                                </a>
+                                <a href="employee-directory.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>👥</span> Browse Coworker Directory
+                                </a>
+                                <a href="employee-requests.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>🎫</span> Raise IT or HR Ticket
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const user = Auth.requireEmployee();
+            Auth.renderLayout('dashboard');
+
+            if (user) {
+                document.getElementById('welcomeEmpName').textContent = user.full_name;
+            }
+
+            loadAttendanceStatus();
+            loadLeaveBalances();
+            loadNextHoliday();
+            loadMyTickets();
+            loadAnnouncements();
+        });
+
+        async function loadAttendanceStatus() {
+            const res = await API.get('/attendance/me');
+            if (res.success && Array.isArray(res.data.history)) {
+                const today = new Date().toISOString().split('T')[0];
+                const todayLog = res.data.history.find(h => h.date === today);
+
+                const badge = document.getElementById('todayStatusBadge');
+                const btnIn = document.getElementById('btnCheckIn');
+                const btnOut = document.getElementById('btnCheckOut');
+
+                if (todayLog) {
+                    if (todayLog.check_out) {
+                        badge.innerHTML = `<span class="badge badge-active">Completed: ${todayLog.check_out.split(' ')[1] || todayLog.check_out}</span>`;
+                        btnIn.disabled = true;
+                        btnOut.disabled = true;
+                    } else if (todayLog.check_in) {
+                        badge.innerHTML = `<span class="badge badge-pending">Clocked in: ${todayLog.check_in.split(' ')[1] || todayLog.check_in}</span>`;
+                        btnIn.disabled = true;
+                        btnOut.disabled = false;
+                    }
+                } else {
+                    badge.innerHTML = `<span class="badge badge-draft">Not Clocked In</span>`;
+                    btnIn.disabled = false;
+                    btnOut.disabled = true;
+                }
+            }
+        }
+
+        async function doCheckIn() {
+            const res = await API.post('/attendance/check-in', {});
+            if (res.success) {
+                showToast('Clocked in successfully!', 'success');
+                loadAttendanceStatus();
+            } else {
+                showToast(res.message || 'Clock in failed', 'error');
+            }
+        }
+
+        async function doCheckOut() {
+            const res = await API.post('/attendance/check-out', {});
+            if (res.success) {
+                showToast('Clocked out successfully!', 'success');
+                loadAttendanceStatus();
+            } else {
+                showToast(res.message || 'Clock out failed', 'error');
+            }
+        }
+
+        async function loadLeaveBalances() {
+            const res = await API.get('/leaves/me');
+            if (res.success && Array.isArray(res.data.balances)) {
+                let remaining = 0;
+                res.data.balances.forEach(b => remaining += parseInt(b.remaining_days || 0, 10));
+                document.getElementById('leaveRemainingDays').textContent = `${remaining} day(s)`;
+            }
+        }
+
+        async function loadNextHoliday() {
+            const res = await API.get('/holidays');
+            if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+                const now = new Date().toISOString().split('T')[0];
+                const upcoming = res.data.find(h => h.date >= now) || res.data[0];
+                if (upcoming) {
+                    document.getElementById('empNextHoliday').textContent = upcoming.name;
+                    document.getElementById('empNextHolidayDate').textContent = formatDate(upcoming.date);
+                }
+            }
+        }
+
+        async function loadMyTickets() {
+            const res = await API.get('/requests/me');
+            if (res.success && res.data.counts) {
+                document.getElementById('myOpenTicketsCount').textContent = res.data.counts.open || 0;
+            }
+        }
+
+        async function loadAnnouncements() {
+            const res = await API.get('/announcements');
+            const feed = document.getElementById('empAnnouncements');
+            if (res.success && res.data.announcements && res.data.announcements.length > 0) {
+                feed.innerHTML = res.data.announcements.slice(0, 4).map(a => `
+                    <div style="border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 14px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                            <h4 style="font-size: 15px; font-weight: 700;">${a.pinned ? '📌 ' : ''}${a.title}</h4>
+                            <span style="font-size: 11px; color: var(--text-muted);">${formatDate(a.created_at)}</span>
+                        </div>
+                        <p style="font-size: 13px; color: #475569; line-height: 1.5;">${a.body}</p>
+                    </div>
+                `).join('');
+            } else {
+                feed.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">No announcements posted.</div>';
+            }
+        }
+    </script>
+</body>
+</html>

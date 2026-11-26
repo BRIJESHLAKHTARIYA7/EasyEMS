@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Profile - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Personal Profile & Information</h1>
+                    <p>Review work credentials, contact information, and submit profile updates.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Pending Edits Notice Banner -->
+                <div id="pendingEditsBanner" style="display: none; background: var(--warning-light); border: 1px solid #fde68a; border-radius: var(--radius); padding: 14px 18px; margin-bottom: 24px; color: #92400e;">
+                    ⏳ <strong>Profile Update Pending Approval:</strong> You submitted changes to your profile. An administrator will review and apply them shortly.
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 24px;">
+                    <!-- User Card -->
+                    <div class="card" style="text-align: center; padding: 24px;">
+                        <div class="user-avatar" style="width: 72px; height: 72px; font-size: 26px; margin: 0 auto 16px;" id="profileAvatar">U</div>
+                        <h2 style="font-size: 18px; font-weight: 700; margin-bottom: 4px;" id="profileName">-</h2>
+                        <div style="font-size: 14px; font-weight: 600; color: var(--primary); margin-bottom: 8px;" id="profileDesignation">-</div>
+                        <div><span class="badge badge-hr" id="profileDept">-</span></div>
+
+                        <div style="border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; text-align: left; font-size: 13px; color: #64748b; display: flex; flex-direction: column; gap: 8px;">
+                            <div>📧 <strong style="color: #334155;" id="profileEmail">-</strong></div>
+                            <div>📞 <span id="profilePhone">-</span></div>
+                            <div>📅 Joined: <span id="profileJoining">-</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Self-Service Edit Form -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Edit Contact Details (Subject to Approval)</h2>
+                        </div>
+                        <div class="card-body">
+                            <form onsubmit="handleProfileEdit(event)">
+                                <div class="form-group">
+                                    <label class="form-label">Full Name</label>
+                                    <input type="text" id="editName" class="form-control" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Phone Number</label>
+                                    <input type="tel" id="editPhone" class="form-control">
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Residential Address</label>
+                                    <textarea id="editAddress" class="form-control" placeholder="Street address, city, state, postal code"></textarea>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Emergency Contact Info</label>
+                                    <input type="text" id="editEmergency" class="form-control" placeholder="Name & Contact phone">
+                                </div>
+
+                                <button type="submit" class="btn btn-primary" id="saveProfileBtn">
+                                    Submit Profile Changes
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Auth.requireEmployee();
+            Auth.renderLayout('profile');
+            loadProfile();
+        });
+
+        async function loadProfile() {
+            const res = await API.get('/auth/me');
+            if (res.success && res.data.user) {
+                const u = res.data.user;
+
+                document.getElementById('profileName').textContent = u.full_name;
+                document.getElementById('profileDesignation').textContent = u.designation || 'Staff';
+                document.getElementById('profileDept').textContent = u.department_name || 'General';
+                document.getElementById('profileEmail').textContent = u.email;
+                document.getElementById('profilePhone').textContent = u.phone || 'Not specified';
+                document.getElementById('profileJoining').textContent = formatDate(u.joining_date);
+
+                const initials = (u.full_name || 'U').split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
+                document.getElementById('profileAvatar').textContent = initials;
+
+                document.getElementById('editName').value = u.full_name || '';
+                document.getElementById('editPhone').value = u.phone || '';
+                document.getElementById('editAddress').value = u.address || '';
+                document.getElementById('editEmergency').value = u.emergency_contact || '';
+
+                if (u.pending_edits) {
+                    document.getElementById('pendingEditsBanner').style.display = 'block';
+                }
+            }
+        }
+
+        async function handleProfileEdit(e) {
+            e.preventDefault();
+            const btn = document.getElementById('saveProfileBtn');
+            btn.disabled = true;
+            btn.textContent = 'Submitting...';
+
+            const payload = {
+                full_name: document.getElementById('editName').value.trim(),
+                phone: document.getElementById('editPhone').value.trim() || null,
+                address: document.getElementById('editAddress').value.trim() || null,
+                emergency_contact: document.getElementById('editEmergency').value.trim() || null,
+            };
+
+            const res = await API.patch('/employees/me', payload);
+            btn.disabled = false;
+            btn.textContent = 'Submit Profile Changes';
+
+            if (!res.success) {
+                showToast(res.message || 'Update failed', 'error');
+                return;
+            }
+
+            showToast('Changes submitted! Awaiting administrator approval.', 'success');
+            loadProfile();
+        }
+    </script>
+</body>
+</html>

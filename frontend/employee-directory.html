@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coworker Directory - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Employee Directory</h1>
+                    <p>Search and discover active colleagues across departments.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card" style="margin-bottom: 24px;">
+                    <div class="card-body" style="padding: 16px 20px;">
+                        <div style="display: flex; gap: 14px; flex-wrap: wrap;">
+                            <input type="text" id="dirSearch" class="form-control" style="flex: 1; min-width: 260px;" placeholder="Search coworker by name, email, or designation..." oninput="debounceSearch()">
+                            <select id="dirDept" class="form-control" style="max-width: 220px;" onchange="loadDirectory()">
+                                <option value="">All Departments</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Coworker Cards Grid -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;" id="directoryGrid">
+                    <div style="text-align: center; color: #94a3b8; padding: 40px; grid-column: 1/-1;">Loading coworker directory...</div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        let searchTimer;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireEmployee();
+            Auth.renderLayout('directory');
+
+            await loadDepartments();
+            loadDirectory();
+        });
+
+        function debounceSearch() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(loadDirectory, 300);
+        }
+
+        async function loadDepartments() {
+            const res = await API.get('/departments');
+            const list = extractArray(res, 'departments');
+            const select = document.getElementById('dirDept');
+            list.forEach(d => {
+                select.add(new Option(d.name, d.id));
+            });
+        }
+
+        async function loadDirectory() {
+            const search = document.getElementById('dirSearch').value.trim();
+            const department_id = document.getElementById('dirDept').value;
+
+            const res = await API.get('/directory', { search, department_id });
+            const grid = document.getElementById('directoryGrid');
+            const records = extractArray(res, 'directory');
+
+            if (records.length === 0) {
+                grid.innerHTML = '<div style="text-align: center; color: #94a3b8; padding: 40px; grid-column: 1/-1;">No coworkers match the search criteria.</div>';
+                return;
+            }
+
+            grid.innerHTML = records.map(user => {
+                const initials = (user.full_name || 'U')
+                    .split(' ')
+                    .map(n => n[0])
+                    .join('')
+                    .toUpperCase()
+                    .substring(0, 2);
+
+                return `
+                    <div class="card" style="margin-bottom: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; text-align: center;">
+                        <div class="user-avatar" style="width: 56px; height: 56px; font-size: 20px; margin-bottom: 12px;">
+                            ${initials}
+                        </div>
+                        <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 2px;">${user.full_name}</h3>
+                        <div style="font-size: 13px; font-weight: 600; color: var(--primary); margin-bottom: 6px;">${user.designation || 'Staff'}</div>
+                        <div style="margin-bottom: 12px;"><span class="badge badge-hr">${user.department_name || 'General'}</span></div>
+                        
+                        <div style="width: 100%; border-top: 1px solid var(--border); padding-top: 12px; font-size: 12px; color: #64748b; text-align: left; display: flex; flex-direction: column; gap: 4px;">
+                            <div>📧 <a href="mailto:${user.email}" style="color: #334155; text-decoration: none;">${user.email}</a></div>
+                            <div>📞 ${user.phone || '<span style="color:#94a3b8;">Not specified</span>'}</div>
+                            <div>📅 Joined ${formatDate(user.joining_date)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    </script>
+</body>
+</html>

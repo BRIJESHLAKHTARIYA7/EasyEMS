@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Oversight - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Time & Attendance Oversight</h1>
+                    <p>Daily employee check-in tracking, manual timecard corrections, and attendance logs.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 14px;">
+                        <div style="display: flex; gap: 12px; flex: 1; min-width: 300px; align-items: center;">
+                            <input type="date" id="dateFilter" class="form-control" style="max-width: 180px;" onchange="loadAttendance()">
+                            <select id="deptFilter" class="form-control" style="max-width: 200px;" onchange="loadAttendance()">
+                                <option value="">All Departments</option>
+                            </select>
+                            <select id="statusFilter" class="form-control" style="max-width: 150px;" onchange="loadAttendance()">
+                                <option value="">All Statuses</option>
+                                <option value="present">Present</option>
+                                <option value="absent">Absent</option>
+                                <option value="half-day">Half-Day</option>
+                                <option value="leave">On Leave</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="attendanceTable">
+                            <thead>
+                                <tr>
+                                    <th>Employee</th>
+                                    <th>Department</th>
+                                    <th>Date</th>
+                                    <th>Check In</th>
+                                    <th>Check Out</th>
+                                    <th>Status</th>
+                                    <th>Corrected By</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">Loading attendance logs...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Manual Correction Modal -->
+    <div class="modal-overlay" id="correctionModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Manual Attendance Correction</h3>
+                <button class="modal-close-btn" onclick="closeModal('correctionModal')">&times;</button>
+            </div>
+            <form onsubmit="handleSaveCorrection(event)">
+                <input type="hidden" id="correctId">
+                <div class="modal-body">
+                    <p style="margin-bottom: 14px; font-size: 14px;">Correcting record for <strong id="correctEmpName">-</strong> (<span id="correctDate">-</span>):</p>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Status *</label>
+                        <select id="correctStatus" class="form-control" required>
+                            <option value="present">Present</option>
+                            <option value="half-day">Half-Day</option>
+                            <option value="absent">Absent</option>
+                            <option value="leave">On Leave</option>
+                        </select>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                        <div class="form-group">
+                            <label class="form-label">Check-In Time</label>
+                            <input type="datetime-local" id="correctCheckIn" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Check-Out Time</label>
+                            <input type="datetime-local" id="correctCheckOut" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Correction Note / Reason</label>
+                        <textarea id="correctNote" class="form-control" placeholder="Explain the reason for manual administrative adjustment..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('correctionModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Apply Correction</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('attendance');
+
+            document.getElementById('dateFilter').value = new Date().toISOString().split('T')[0];
+            await loadDepartments();
+            loadAttendance();
+        });
+
+        async function loadDepartments() {
+            const res = await API.get('/departments');
+            if (res.success && Array.isArray(res.data)) {
+                const select = document.getElementById('deptFilter');
+                res.data.forEach(d => {
+                    select.add(new Option(d.name, d.id));
+                });
+            }
+        }
+
+        async function loadAttendance() {
+            const date = document.getElementById('dateFilter').value;
+            const department_id = document.getElementById('deptFilter').value;
+            const status = document.getElementById('statusFilter').value;
+
+            const res = await API.get('/attendance', { date, department_id, status });
+            const tbody = document.querySelector('#attendanceTable tbody');
+
+            if (res.success && Array.isArray(res.data)) {
+                if (res.data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">No attendance records found for this date.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = res.data.map(a => `
+                    <tr>
+                        <td><strong>${a.employee_name}</strong></td>
+                        <td>${a.department_name || 'General'}</td>
+                        <td>${formatDate(a.date)}</td>
+                        <td>${a.check_in ? a.check_in.split(' ')[1] || a.check_in : '<span style="color:#94a3b8;">-</span>'}</td>
+                        <td>${a.check_out ? a.check_out.split(' ')[1] || a.check_out : '<span style="color:#94a3b8;">-</span>'}</td>
+                        <td><span class="badge badge-${a.status}">${a.status}</span></td>
+                        <td>${a.corrected_by_name ? `<span style="font-size:12px; color:#6366f1;">Admin (${a.corrected_by_name})</span>` : '-'}</td>
+                        <td>
+                            <button class="btn btn-sm btn-secondary" onclick="openCorrectionModal(${a.id}, '${a.employee_name}', '${a.date}', '${a.status}', '${a.check_in || ''}', '${a.check_out || ''}', '${(a.note || '').replace(/'/g, "\\'")}')">Correct</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function openCorrectionModal(id, name, date, status, checkIn, checkOut, note) {
+            document.getElementById('correctId').value = id;
+            document.getElementById('correctEmpName').textContent = name;
+            document.getElementById('correctDate').textContent = formatDate(date);
+            document.getElementById('correctStatus').value = status;
+            document.getElementById('correctCheckIn').value = checkIn ? checkIn.replace(' ', 'T').substring(0, 16) : '';
+            document.getElementById('correctCheckOut').value = checkOut ? checkOut.replace(' ', 'T').substring(0, 16) : '';
+            document.getElementById('correctNote').value = note || '';
+            openModal('correctionModal');
+        }
+
+        async function handleSaveCorrection(e) {
+            e.preventDefault();
+            const id = document.getElementById('correctId').value;
+            const payload = {
+                status: document.getElementById('correctStatus').value,
+                check_in: document.getElementById('correctCheckIn').value ? document.getElementById('correctCheckIn').value.replace('T', ' ') + ':00' : null,
+                check_out: document.getElementById('correctCheckOut').value ? document.getElementById('correctCheckOut').value.replace('T', ' ') + ':00' : null,
+                note: document.getElementById('correctNote').value.trim() || null,
+            };
+
+            const res = await API.patch(`/attendance/${id}`, payload);
+            if (!res.success) {
+                showToast(res.message || 'Correction failed', 'error');
+                return;
+            }
+
+            closeModal('correctionModal');
+            showToast('Attendance timecard corrected successfully!', 'success');
+            loadAttendance();
+        }
+    </script>
+</body>
+</html>

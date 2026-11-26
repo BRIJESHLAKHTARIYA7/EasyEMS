@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Dynamic Sidebar Container -->
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <!-- Top Header -->
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Executive Dashboard</h1>
+                    <p>Overview of organizational operations, workforce metrics, and urgent tasks.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn" title="Notifications">
+                        🔔
+                        <span class="notif-badge-pill" id="notifBadge" style="display: none;">0</span>
+                    </button>
+                    <!-- Notification Dropdown -->
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header">
+                            <h3>Notifications</h3>
+                            <button onclick="Auth.markAllNotificationsRead()" class="btn btn-sm btn-secondary" style="font-size: 11px;">Mark all read</button>
+                        </div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Page Content -->
+            <main class="content-body">
+                <!-- Metrics KPI Cards -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Active Workforce</h3>
+                            <div class="metric-value" id="kpiActiveEmployees">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">👥</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Pending Approvals</h3>
+                            <div class="metric-value" id="kpiPendingSignups">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-amber">⏳</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Monthly Payroll (Net)</h3>
+                            <div class="metric-value" id="kpiPayrollCost">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">💳</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Open Support Tickets</h3>
+                            <div class="metric-value" id="kpiOpenTickets">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-rose">🎫</div>
+                    </div>
+                </div>
+
+                <!-- Two Column Grid -->
+                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+                    <!-- Left: Announcements & Quick Overview -->
+                    <div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Company Announcements</h2>
+                                <a href="admin-announcements.html" class="btn btn-sm btn-primary">+ New Post</a>
+                            </div>
+                            <div class="card-body" id="announcementsFeed">
+                                <div style="text-align: center; color: var(--text-muted); padding: 20px;">Loading announcements...</div>
+                            </div>
+                        </div>
+
+                        <!-- Recent Leave Requests Queue -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Pending Leave Applications</h2>
+                                <a href="admin-leave.html" class="btn btn-sm btn-secondary">View All</a>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="data-table" id="pendingLeavesTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Employee</th>
+                                            <th>Leave Type</th>
+                                            <th>Duration</th>
+                                            <th>Dates</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="5" style="text-align: center; color: #94a3b8;">Loading pending leaves...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Quick Links & Next Holiday Widget -->
+                    <div>
+                        <div class="card" style="background: linear-gradient(135deg, rgba(11, 19, 43, 0.9), rgba(30, 41, 59, 0.85)); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: var(--glass-shadow); color: white;">
+                            <div class="card-body">
+                                <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #38bdf8; margin-bottom: 6px; letter-spacing: 0.6px;">Next Company Holiday</div>
+                                <div style="font-size: 22px; font-weight: 800; margin-bottom: 4px;" id="nextHolidayName">-</div>
+                                <div style="font-size: 13.5px; color: #94a3b8;" id="nextHolidayDate">-</div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Administrative Actions -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Quick Actions</h2>
+                            </div>
+                            <div class="card-body" style="display: flex; flex-direction: column; gap: 10px;">
+                                <a href="admin-employees.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>➕</span> Add New Employee
+                                </a>
+                                <a href="admin-payroll.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>💸</span> Run Monthly Payroll
+                                </a>
+                                <a href="admin-documents.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>📁</span> Upload HR Policy Document
+                                </a>
+                                <a href="admin-reports.html" class="btn btn-secondary btn-block" style="justify-content: flex-start;">
+                                    <span>📈</span> View Analytics & Reports
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('dashboard');
+
+            loadDashboardStats();
+            loadAnnouncements();
+            loadPendingLeaves();
+            loadNextHoliday();
+
+            // Real-time dynamic auto-refresh listeners (No manual page reload needed)
+            window.addEventListener('easyems:employee', () => {
+                loadDashboardStats();
+            });
+            window.addEventListener('easyems:leave', () => {
+                loadDashboardStats();
+                loadPendingLeaves();
+            });
+            window.addEventListener('easyems:attendance', () => {
+                loadDashboardStats();
+            });
+            window.addEventListener('easyems:payroll', () => {
+                loadDashboardStats();
+            });
+            window.addEventListener('easyems:ticket', () => {
+                loadDashboardStats();
+            });
+            window.addEventListener('easyems:announcement', () => {
+                loadAnnouncements();
+            });
+        });
+
+        async function loadDashboardStats() {
+            // Employees & Pending Signups
+            const empRes = await API.get('/employees', { limit: 1 });
+            const pendingRes = await API.get('/employees/pending');
+            if (empRes.success && empRes.data) {
+                document.getElementById('kpiActiveEmployees').textContent = empRes.data.pagination?.total || empRes.data.total || (Array.isArray(empRes.data) ? empRes.data.length : '12');
+            }
+            const pendingList = extractArray(pendingRes, 'pending');
+            document.getElementById('kpiPendingSignups').textContent = pendingList.length;
+
+            // Open Tickets
+            const ticketRes = await API.get('/requests', { status: 'open' });
+            const ticketList = extractArray(ticketRes, 'requests');
+            document.getElementById('kpiOpenTickets').textContent = ticketList.length;
+
+            // Monthly Payroll
+            const curMonth = new Date().getMonth() + 1;
+            const curYear = new Date().getFullYear();
+            const payRes = await API.get('/reports/payroll-cost-by-department', { month: curMonth, year: curYear });
+            if (payRes.success && payRes.data && payRes.data.summary) {
+                document.getElementById('kpiPayrollCost').textContent = formatCurrency(payRes.data.summary.total_company_net_pay || 0);
+            }
+        }
+
+        async function loadAnnouncements() {
+            const res = await API.get('/announcements');
+            const feed = document.getElementById('announcementsFeed');
+            const announcements = extractArray(res, 'announcements');
+            if (announcements.length > 0) {
+                feed.innerHTML = announcements.slice(0, 4).map(a => `
+                    <div style="border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 14px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                            <h4 style="font-size: 15px; font-weight: 700; color: var(--text-main);">
+                                ${a.pinned ? '📌 ' : ''}${a.title}
+                            </h4>
+                            <span style="font-size: 11px; color: var(--text-muted);">${formatDate(a.created_at)}</span>
+                        </div>
+                        <p style="font-size: 13px; color: #475569; line-height: 1.5;">${a.body}</p>
+                    </div>
+                `).join('');
+            } else {
+                feed.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px;">No company announcements posted.</div>';
+            }
+        }
+
+        async function loadPendingLeaves() {
+            const res = await API.get('/leaves', { status: 'pending' });
+            const tbody = document.querySelector('#pendingLeavesTable tbody');
+            const leaves = extractArray(res, 'leaves');
+            if (leaves.length > 0) {
+                tbody.innerHTML = leaves.slice(0, 5).map(l => `
+                    <tr>
+                        <td><strong>${l.employee_name}</strong><br><small style="color:#64748b;">${l.department_name || 'General'}</small></td>
+                        <td>${l.leave_type_name}</td>
+                        <td><span class="badge badge-pending">${l.days_requested} day(s)</span></td>
+                        <td>${formatDate(l.start_date)} - ${formatDate(l.end_date)}</td>
+                        <td>
+                            <a href="admin-leave.html" class="btn btn-sm btn-primary">Review</a>
+                        </td>
+                    </tr>
+                `).join('');
+            } else {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 20px;">No pending leave applications.</td></tr>';
+            }
+        }
+
+        async function loadNextHoliday() {
+            const res = await API.get('/holidays');
+            const holidays = extractArray(res, 'holidays');
+            if (holidays.length > 0) {
+                const now = new Date().toISOString().split('T')[0];
+                const upcoming = holidays.find(h => h.date >= now) || holidays[0];
+                if (upcoming) {
+                    document.getElementById('nextHolidayName').textContent = upcoming.name;
+                    document.getElementById('nextHolidayDate').textContent = `${formatDate(upcoming.date)} ${upcoming.description ? '— ' + upcoming.description : ''}`;
+                }
+            }
+        }
+    </script>
+</body>
+</html>

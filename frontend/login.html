@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - EasyEMS HR Management System</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+</head>
+<body class="auth-page-body">
+
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-logo">
+                <svg class="auth-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="36" height="36" rx="10" fill="url(#loginBrandGrad)" />
+                    <path d="M10 12H26M10 18H22M10 24H26" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="26" cy="18" r="3" fill="#38bdf8" />
+                    <defs>
+                        <linearGradient id="loginBrandGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#4f46e5" />
+                            <stop offset="0.5" stop-color="#3b82f6" />
+                            <stop offset="1" stop-color="#06b6d4" />
+                        </linearGradient>
+                    </defs>
+                </svg>
+                <span>EasyEMS</span>
+            </div>
+            <p class="auth-subtitle">Full-Stack Enterprise Employee & HR Management Portal</p>
+        </div>
+
+        <!-- Role Tabs -->
+        <div class="auth-tabs">
+            <button type="button" class="auth-tab-btn active" id="tabAdmin" onclick="setLoginRole('admin')">👑 Admin Portal</button>
+            <button type="button" class="auth-tab-btn" id="tabEmployee" onclick="setLoginRole('employee')">👤 Employee Portal</button>
+        </div>
+
+        <!-- Demo Accounts Box -->
+        <div class="demo-box" id="demoBox">
+            <div><strong>Default Admin Account:</strong></div>
+            <div>admin@easyems.com / Admin@123456</div>
+            <button type="button" class="demo-btn" onclick="autofill('admin@easyems.com', 'Admin@123456', 'admin')">Autofill Admin</button>
+        </div>
+
+        <form id="loginForm" onsubmit="handleLogin(event)">
+            <input type="hidden" id="loginAs" value="admin">
+
+            <div class="form-group">
+                <label class="form-label" for="email">Work Email</label>
+                <input type="email" id="email" class="form-control" placeholder="name@easyems.com" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">Password</label>
+                <input type="password" id="password" class="form-control" placeholder="••••••••" required>
+            </div>
+
+            <button type="submit" id="submitBtn" class="btn btn-primary btn-block" style="padding: 12px; margin-top: 8px;">
+                Sign In to Portal
+            </button>
+        </form>
+
+        <div style="text-align: center; margin-top: 24px; font-size: 13px; color: var(--text-muted);">
+            New employee without an account? <a href="signup.html" style="color: var(--primary); font-weight: 600; text-decoration: none;">Register here</a>
+        </div>
+    </div>
+
+    <script>
+        let currentRole = 'admin';
+
+        function setLoginRole(role) {
+            currentRole = role;
+            document.getElementById('loginAs').value = role;
+
+            document.getElementById('tabAdmin').classList.toggle('active', role === 'admin');
+            document.getElementById('tabEmployee').classList.toggle('active', role === 'employee');
+
+            const demoBox = document.getElementById('demoBox');
+            if (role === 'admin') {
+                demoBox.innerHTML = `
+                    <div><strong>Default Admin Account:</strong></div>
+                    <div>admin@easyems.com / Admin@123456</div>
+                    <button type="button" class="demo-btn" onclick="autofill('admin@easyems.com', 'Admin@123456', 'admin')">Autofill Admin</button>
+                `;
+            } else {
+                demoBox.innerHTML = `
+                    <div><strong>Need an employee account?</strong></div>
+                    <div>Sign up for an employee account or log in with activated employee credentials.</div>
+                `;
+            }
+        }
+
+        function autofill(email, password, role) {
+            setLoginRole(role);
+            document.getElementById('email').value = email;
+            document.getElementById('password').value = password;
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.textContent = 'Authenticating...';
+
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            const login_as = document.getElementById('loginAs').value;
+
+            const res = await API.post('/auth/login', {
+                email,
+                password,
+                login_as,
+            });
+
+            btn.disabled = false;
+            btn.textContent = 'Sign In to Portal';
+
+            if (!res.success) {
+                if (res.message && res.message.toLowerCase().includes('approval')) {
+                    window.location.href = 'pending-approval.html';
+                    return;
+                }
+                showToast(res.message || 'Login failed', 'error');
+                return;
+            }
+
+            const { token, user } = res.data;
+            API.setSession(token, user);
+            showToast('Login successful! Redirecting...', 'success');
+
+            setTimeout(() => {
+                if (user.role === 'admin') {
+                    window.location.href = 'admin-dashboard.html';
+                } else {
+                    window.location.href = 'employee-dashboard.html';
+                }
+            }, 500);
+        }
+    </script>
+</body>
+</html>

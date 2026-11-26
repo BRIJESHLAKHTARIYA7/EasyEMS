@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Registration - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="js/api.js"></script>
+</head>
+<body class="auth-page-body">
+
+    <div class="auth-card" style="max-width: 520px;">
+        <div class="auth-header">
+            <div class="auth-logo">
+                <svg class="auth-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="36" height="36" rx="10" fill="url(#signupBrandGrad)" />
+                    <path d="M10 12H26M10 18H22M10 24H26" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="26" cy="18" r="3" fill="#38bdf8" />
+                    <defs>
+                        <linearGradient id="signupBrandGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#4f46e5" />
+                            <stop offset="0.5" stop-color="#3b82f6" />
+                            <stop offset="1" stop-color="#06b6d4" />
+                        </linearGradient>
+                    </defs>
+                </svg>
+                <span>EasyEMS</span>
+            </div>
+            <p class="auth-subtitle">Create Your Employee Account</p>
+        </div>
+
+        <form id="signupForm" onsubmit="handleSignup(event)">
+            <div class="form-group">
+                <label class="form-label" for="full_name">Full Name *</label>
+                <input type="text" id="full_name" class="form-control" placeholder="e.g. Johnathan Doe" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="email">Work Email *</label>
+                <input type="email" id="email" class="form-control" placeholder="e.g. john.doe@easyems.com" required>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="form-group">
+                    <label class="form-label" for="department_id">Department</label>
+                    <select id="department_id" class="form-control">
+                        <option value="">Select Department...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="designation">Job Title / Designation</label>
+                    <input type="text" id="designation" class="form-control" placeholder="e.g. Frontend Developer">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="phone">Phone Number</label>
+                <input type="tel" id="phone" class="form-control" placeholder="+1-555-0100">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">Password (min 6 chars) *</label>
+                <input type="password" id="password" class="form-control" placeholder="••••••••" minlength="6" required>
+            </div>
+
+            <button type="submit" id="submitBtn" class="btn btn-primary btn-block" style="padding: 12px; margin-top: 8px;">
+                Submit Registration
+            </button>
+        </form>
+
+        <div style="text-align: center; margin-top: 24px; font-size: 13px; color: var(--text-muted);">
+            Already have an account? <a href="login.html" style="color: var(--primary); font-weight: 600; text-decoration: none;">Sign in</a>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Load departments dynamically from backend
+            const res = await API.get('/departments');
+            const list = extractArray(res, 'departments');
+            const select = document.getElementById('department_id');
+            list.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.id;
+                opt.textContent = `${d.name} (${d.code || 'DEPT'})`;
+                select.appendChild(opt);
+            });
+        });
+
+        async function handleSignup(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.textContent = 'Submitting...';
+
+            const payload = {
+                full_name: document.getElementById('full_name').value.trim(),
+                email: document.getElementById('email').value.trim(),
+                password: document.getElementById('password').value,
+                department_id: document.getElementById('department_id').value || null,
+                designation: document.getElementById('designation').value.trim() || null,
+                phone: document.getElementById('phone').value.trim() || null,
+            };
+
+            const res = await API.post('/auth/signup', payload);
+            btn.disabled = false;
+            btn.textContent = 'Submit Registration';
+
+            if (!res.success) {
+                showToast(res.message || 'Registration failed', 'error');
+                return;
+            }
+
+            showToast('Account registered successfully! Awaiting administrator approval.', 'success');
+            setTimeout(() => {
+                window.location.href = 'pending-approval.html';
+            }, 1000);
+        }
+    </script>
+</body>
+</html>

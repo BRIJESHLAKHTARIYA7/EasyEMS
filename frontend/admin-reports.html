@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports & Analytics - EasyEMS</title>
+    <link rel="stylesheet" href="css/style.css?v=3.2">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/realtime.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <div id="sidebarContainer"></div>
+
+        <div class="main-wrapper">
+            <header class="top-header">
+                <div class="header-title-area">
+                    <h1>Executive Reports & Visual Analytics</h1>
+                    <p>Workforce trends, departmental expenditure, retention metrics, and attendance tracking.</p>
+                </div>
+                <div class="header-actions">
+                    <button class="notif-bell-btn" id="notifBellBtn">🔔<span class="notif-badge-pill" id="notifBadge" style="display:none;">0</span></button>
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header"><h3>Notifications</h3></div>
+                        <div class="notif-list" id="notifList"></div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- Attrition & Retention Metric Cards -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Total Employees</h3>
+                            <div class="metric-value" id="repTotalEmp">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-indigo">👥</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Active Workforce</h3>
+                            <div class="metric-value" id="repActiveEmp">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-emerald">✅</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Retention Rate</h3>
+                            <div class="metric-value" id="repRetentionRate">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-sky">📈</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-info">
+                            <h3>Attrition Rate</h3>
+                            <div class="metric-value" id="repAttritionRate">-</div>
+                        </div>
+                        <div class="metric-icon-box metric-icon-rose">📉</div>
+                    </div>
+                </div>
+
+                <!-- Charts Row 1: Headcount Growth & Department Payroll -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Headcount Growth Trajectory</h2>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="headcountChart" height="200"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Payroll Expenditure by Department</h2>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="payrollDeptChart" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 2: Attendance Heatmap & Breakdown -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Monthly Attendance Summary Breakdown</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="metrics-grid" style="margin-bottom: 20px;">
+                            <div style="background: var(--success-light); border-radius: var(--radius); padding: 16px; text-align: center;">
+                                <div style="font-size: 12px; font-weight: 700; color: #065f46; text-transform: uppercase;">Total Present</div>
+                                <div style="font-size: 24px; font-weight: 800; color: #065f46;" id="attTotalPresent">0</div>
+                            </div>
+                            <div style="background: var(--warning-light); border-radius: var(--radius); padding: 16px; text-align: center;">
+                                <div style="font-size: 12px; font-weight: 700; color: #92400e; text-transform: uppercase;">Half-Day Logs</div>
+                                <div style="font-size: 24px; font-weight: 800; color: #92400e;" id="attTotalHalf">0</div>
+                            </div>
+                            <div style="background: var(--danger-light); border-radius: var(--radius); padding: 16px; text-align: center;">
+                                <div style="font-size: 12px; font-weight: 700; color: #991b1b; text-transform: uppercase;">Total Absent</div>
+                                <div style="font-size: 24px; font-weight: 800; color: #991b1b;" id="attTotalAbsent">0</div>
+                            </div>
+                            <div style="background: var(--primary-light); border-radius: var(--radius); padding: 16px; text-align: center;">
+                                <div style="font-size: 12px; font-weight: 700; color: var(--primary-dark); text-transform: uppercase;">On Approved Leave</div>
+                                <div style="font-size: 24px; font-weight: 800; color: var(--primary-dark);" id="attTotalLeave">0</div>
+                            </div>
+                        </div>
+                        <canvas id="attendanceHeatmapChart" height="100"></canvas>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        let headcountChartObj, payrollChartObj, attendanceChartObj;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            Auth.requireAdmin();
+            Auth.renderLayout('reports');
+
+            // Set Chart.js Cyber Dark Glass Defaults
+            if (window.Chart) {
+                Chart.defaults.color = '#94a3b8';
+                Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.07)';
+                Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+            }
+
+            await loadAttritionKPIs();
+            await loadHeadcountChart();
+            await loadPayrollDeptChart();
+            await loadAttendanceHeatmap();
+        });
+
+        async function loadAttritionKPIs() {
+            const res = await API.get('/reports/attrition-rate');
+            if (res.success && res.data) {
+                const d = res.data;
+                document.getElementById('repTotalEmp').textContent = d.total_employees;
+                document.getElementById('repActiveEmp').textContent = d.active_count;
+                document.getElementById('repRetentionRate').textContent = d.retention_label;
+                document.getElementById('repAttritionRate').textContent = d.attrition_label;
+            }
+        }
+
+        async function loadHeadcountChart() {
+            const res = await API.get('/reports/headcount-trend');
+            if (res.success && Array.isArray(res.data)) {
+                const labels = res.data.map(r => r.label);
+                const counts = res.data.map(r => r.total_headcount);
+
+                const ctx = document.getElementById('headcountChart').getContext('2d');
+                headcountChartObj = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: 'Cumulative Workforce Nodes',
+                            data: counts,
+                            borderColor: '#06b6d4',
+                            backgroundColor: 'rgba(6, 182, 212, 0.15)',
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 6,
+                            pointBackgroundColor: '#6366f1',
+                            pointBorderColor: '#ffffff',
+                            pointBorderWidth: 2,
+                            pointHoverRadius: 8
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                        }
+                    }
+                });
+            }
+        }
+
+        async function loadPayrollDeptChart() {
+            const curMonth = new Date().getMonth() + 1;
+            const curYear = new Date().getFullYear();
+            const res = await API.get('/reports/payroll-cost-by-department', { month: curMonth, year: curYear });
+            
+            if (res.success && res.data && Array.isArray(res.data.departments)) {
+                const labels = res.data.departments.map(d => d.department_name);
+                const netPays = res.data.departments.map(d => d.total_net_pay);
+
+                const ctx = document.getElementById('payrollDeptChart').getContext('2d');
+                payrollChartObj = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: 'Monthly Net Compensation (₹)',
+                            data: netPays,
+                            backgroundColor: ['#6366f1', '#06b6d4', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'],
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: 'rgba(255, 255, 255, 0.15)'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return ' ' + formatCurrency(context.raw || 0);
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: { 
+                                beginAtZero: true,
+                                ticks: {
+                                    callback: function(value) {
+                                        return formatCurrency(value);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        async function loadAttendanceHeatmap() {
+            const curMonth = new Date().getMonth() + 1;
+            const curYear = new Date().getFullYear();
+            const res = await API.get('/reports/attendance-heatmap', { month: curMonth, year: curYear });
+
+            if (res.success && res.data) {
+                const { summary, daily } = res.data;
+                document.getElementById('attTotalPresent').textContent = summary.total_present;
+                document.getElementById('attTotalHalf').textContent = summary.total_half_day;
+                document.getElementById('attTotalAbsent').textContent = summary.total_absent;
+                document.getElementById('attTotalLeave').textContent = summary.total_leave;
+
+                const labels = daily.map(d => formatDate(d.date));
+                const presents = daily.map(d => d.present_count);
+                const absents = daily.map(d => d.absent_count);
+
+                const ctx = document.getElementById('attendanceHeatmapChart').getContext('2d');
+                attendanceChartObj = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [
+                            { label: 'Present On-Grid', data: presents, backgroundColor: '#10b981', borderRadius: 4 },
+                            { label: 'Absent', data: absents, backgroundColor: '#f43f5e', borderRadius: 4 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            x: { stacked: true },
+                            y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } }
+                        }
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
